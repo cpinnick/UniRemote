@@ -1,0 +1,28 @@
+name: uniremote
+description: A private, local Samsung television remote for iPhone.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '^3.14.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  cupertino_ui: 1.1.7
+  crypto: 3.0.7
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  assets:
+    - assets/signal.webp
+    - assets/fonts/DMSans-OFL.txt
+    - assets/fonts/BarlowCondensed-OFL.txt
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DMSans.ttf
+    - family: Barlow Condensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed.ttf
+          weight: 600

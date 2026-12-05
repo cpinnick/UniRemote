@@ -1,0 +1,47 @@
+name: Build UniRemote for iPhone
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    if: ${{ github.event.repository.visibility == 'public' }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      CI: 'true'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      DART_SUPPRESS_ANALYTICS: 'true'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install the pinned Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --single-branch --branch 3.50.2 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+      - name: Check source and exercise simulated television sessions
+        run: |
+          flutter --suppress-analytics pub get --enforce-lockfile
+          flutter analyze --no-pub lib test
+          flutter test --no-pub --concurrency=1
+          python3 -m unittest discover -s test -p test_ipa.py
+      - name: Build the device app and check the IPA
+        run: bash tool/package_ios.sh
+      - name: Boot and launch on an iPhone simulator
+        run: bash tool/simulator_smoke.sh
+      - name: Deliver the re-signable package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" build/iphone/UniRemote.ipa build/iphone/SHA256SUMS.txt build/iphone/simulator.png --target "$GITHUB_SHA" --title "UniRemote for iPhone · build $GITHUB_RUN_NUMBER" --notes "Device release IPA for signing with AltStore Classic. The included screenshot is from an iPhone simulator."
