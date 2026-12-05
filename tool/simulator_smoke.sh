@@ -5,8 +5,6 @@ out="$PWD/build/iphone"
 bundle=app.uniremote.controller
 device="$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=json.load(sys.stdin)["devices"]; print(next(v["udid"] for k in sorted(d,reverse=True) if "iOS" in k for v in d[k] if v["name"].startswith("iPhone")))')"
 xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
-xcrun simctl bootstatus "$device" -b
-xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100
 wait_file() {
   local path="$1"
   for ((i=0;i<600;i++)); do
@@ -18,6 +16,7 @@ wait_file() {
     sleep .15
   done
   echo "Timed out at $(basename "$path")" >&2
+  if [[ -f "$RUNNER_TEMP/kk-gallery-console.log" ]]; then tail -40 "$RUNNER_TEMP/kk-gallery-console.log" >&2; fi
   return 1
 }
 
@@ -31,6 +30,8 @@ cp tool/upgrade_seed.dart "$previous/tool/"
   flutter --suppress-analytics pub get --enforce-lockfile
   flutter build ios --simulator --debug --no-pub --target tool/upgrade_seed.dart
 )
+xcrun simctl bootstatus "$device" -b
+xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100
 xcrun simctl install "$device" "$previous/build/ios/iphonesimulator/Runner.app"
 xcrun simctl launch "$device" "$bundle"
 old_data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
@@ -39,8 +40,11 @@ xcrun simctl terminate "$device" "$bundle"
 
 flutter build ios --simulator --debug --no-pub --target tool/simulator_gallery.dart
 xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+xcrun simctl launch --console "$device" "$bundle" > "$RUNNER_TEMP/kk-gallery-console.log" 2>&1 &
 gallery_dir="$(xcrun simctl get_app_container "$device" "$bundle" data)/tmp"
-SIMCTL_CHILD_KK_GALLERY=1 xcrun simctl launch "$device" "$bundle"
+wait_file "$gallery_dir/kk-gallery-started"
+wait_file "$gallery_dir/kk-gallery-migrated"
+echo 'Verified 1.0.1 preferences, profile and native Keychain credential after over-install.'
 for shot in onboarding remote discovery vizio-pairing apps; do
   wait_file "$gallery_dir/kk-gallery-$shot"
   xcrun simctl io "$device" screenshot "$out/$shot.png"
@@ -82,4 +86,5 @@ for p in images:
 print('Verified six unique portrait simulator captures and a retained 1.0.1 preferences and Keychain installation.')
 PY
 xcrun simctl terminate "$device" "$bundle"
+flutter build ios --simulator --debug --config-only --no-pub --target lib/main.dart
 xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "id=$device" -parallel-testing-enabled NO -only-testing:RunnerTests test

@@ -38,5 +38,7 @@ void main() async {
       token: 'synthetic-upgrade-grant',
     ),
   );
-  await File('${Directory.systemTemp.path}/kk-seeded').writeAsString('ready');
+  await Future<void>.delayed(const Duration(seconds: 1));
+  await File('${Directory.systemTemp.path}/kk-seeded')
+      .writeAsString('ready', flush: true);
 }

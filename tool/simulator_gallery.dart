@@ -2,7 +2,6 @@
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:kriskontroller/app/controller.dart';
 import 'package:kriskontroller/engine/provider.dart';
 import 'package:kriskontroller/main.dart' as product;
@@ -10,16 +9,13 @@ import 'package:kriskontroller/platform/device.dart';
 import 'package:kriskontroller/ui/style.dart';
 
 void main() async {
-  if (Platform.environment['KK_GALLERY'] != '1') {
-    product.main();
-    return;
-  }
   WidgetsFlutterBinding.ensureInitialized();
   final root = Directory.systemTemp;
   File flag(String name) => File('${root.path}/kk-gallery-$name');
   Future<void> sleep(int ms) =>
       Future<void>.delayed(Duration(milliseconds: ms));
   Future<void> stage(String name) async {
+    debugPrint('Gallery reached ' + name);
     await flag(name).writeAsString('ready');
     final ack = flag('$name-ok');
     for (var i = 0; i < 500; i++) {
@@ -30,9 +26,18 @@ void main() async {
   }
 
   try {
+    await flag('started').writeAsString('ready', flush: true);
     final bridge = DeviceBridge();
     final before = RemoteController(makeProvider(), bridge);
-    await before.init();
+    // The native implicit engine registers the bridge while presenting its
+    // first Flutter view. Read the old vault through the normal app startup.
+    runApp(product.KrisKontrollerApp(controller: before));
+    await WidgetsBinding.instance.endOfFrame;
+    for (var i = 0; i < 250 && !before.hydrated; i++) {
+      await sleep(80);
+    }
+    if (!before.hydrated)
+      throw StateError('The upgraded app did not load its preferences.');
     final profile = before.saved.single;
     final grant = await bridge.readSecret(profile.id);
     if (profile.name != 'Migration fixture' ||
@@ -53,24 +58,43 @@ void main() async {
       );
     }
     // Restore the isolated simulator to first launch after checking the old vault.
+    await flag('migrated').writeAsString('verified', flush: true);
+    runApp(const SizedBox());
+    await WidgetsBinding.instance.endOfFrame;
     before.dispose();
     await bridge.eraseSecret(profile.id);
     await bridge.store({});
     product.main();
-    final ui = LiveWidgetController(WidgetsBinding.instance);
-    Future<void> tap(String label) async {
-      final target = find.byWidgetPredicate(
-        (w) => w is Press && w.label == label,
-      );
-      for (var i = 0; i < 90 && target.evaluate().isEmpty; i++) {
-        await sleep(100);
+    Element? control(String label) {
+      Element? match;
+      void visit(Element node) {
+        final w = node.widget;
+        if (w is Press &&
+            w.onTap != null &&
+            (w.label == label || w.label.startsWith(label + ', ')))
+          match = node;
+        node.visitChildren(visit);
       }
-      if (target.evaluate().isEmpty)
-        throw StateError('Missing interaction: ' + label);
-      await ui.ensureVisible(target.last);
-      await sleep(160);
-      await ui.tap(target.last);
-      await sleep(450);
+
+      WidgetsBinding.instance.rootElement?.visitChildren(visit);
+      return match;
+    }
+
+    Future<Element> reveal(String label) async {
+      for (var i = 0; i < 120; i++) {
+        if (control(label) case final Element node) {
+          await Scrollable.ensureVisible(node, alignment: .5);
+          return node;
+        }
+        await sleep(90);
+      }
+      throw StateError('Missing interaction: ' + label);
+    }
+
+    Future<void> tap(String label) async {
+      final node = await reveal(label);
+      (node.widget as Press).onTap!();
+      await sleep(500);
     }
 
     await sleep(4100);
@@ -93,14 +117,11 @@ void main() async {
     await stage('apps');
     await tap('Studio tab');
     await tap('App settings, Motion, haptics, reconnection and demo');
-    final replay = find.byWidgetPredicate(
-      (w) => w is Press && w.label.startsWith('Replay startup'),
-    );
-    await ui.ensureVisible(replay.last);
+    final replay = await reveal('Replay startup');
     await sleep(300);
     await stage('record');
     // Recording starts at the host handshake. This tap exercises the real timeline.
-    await ui.tap(replay.last);
+    (replay.widget as Press).onTap!();
     await sleep(2200);
     await flag('hero').writeAsString('ready');
     await sleep(1220);
