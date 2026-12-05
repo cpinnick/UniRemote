@@ -175,7 +175,7 @@ void main() {
       await c.init();
       await c.setDemo(false);
       await c.pair(await c.prepare(tv));
-      expect(await c.pair(const PairCandidate(tv, pin: 'replacement')), false);
+      expect(await c.pair(PairCandidate(tv, pin: 'replacement')), false);
       expect(io.connections, 1);
       expect(store.vault[tv.id]!.pin, 'fixture-pin');
       io.nextFailure = const TvFailure('Denied');
