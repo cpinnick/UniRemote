@@ -1,7 +1,7 @@
 param([Parameter(ValueFromRemainingArguments=$true)][string[]]$FlutterArgs)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'UniRemote'
-if ($projectRoot -notlike 'C:\*' -or (Resolve-Path "$PSScriptRoot\..").Path -ne $projectRoot) { throw 'Run this helper from the UniRemote project under your C-drive user profile.' }
+if ($projectRoot -notlike 'C:\*' -or (Resolve-Path "$PSScriptRoot\..").Path -ne $projectRoot) { throw 'Run this helper from the project under your C-drive user profile.' }
 Set-Location -LiteralPath $projectRoot
 $localTools = Join-Path $projectRoot '.tooling'
 $env:Path = (@($env:Path -split ';' | Where-Object { $_ -match '^C:\\' }) -join ';')

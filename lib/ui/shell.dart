@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/services.dart';
 
 import '../app/controller.dart';
+import '../branding.dart';
 import '../engine/types.dart';
 import 'style.dart';
 import 'instruments.dart';
@@ -249,12 +250,25 @@ class _Shell extends State<RemoteShell> {
             ),
             const SizedBox(width: 8),
           ] else
-            Brand(size: 32, color: s.a),
+            const Brand(size: 32),
           if (!showBack) const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              'UniRemote',
-              style: type(23, s.text, weight: FontWeight.w700, spacing: -1.25),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  appDisplayName,
+                  maxLines: 1,
+                  style: type(
+                    23,
+                    s.text,
+                    weight: FontWeight.w700,
+                    spacing: -1.25,
+                  ),
+                ),
+              ),
             ),
           ),
           if (c.onboarded)

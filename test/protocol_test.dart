@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:uniremote/engine/samsung.dart';
-import 'package:uniremote/engine/types.dart';
+import 'package:kriskontroller/engine/samsung.dart';
+import 'package:kriskontroller/engine/types.dart';
 
 const _host = '127.0.0.1';
 
@@ -194,7 +194,7 @@ void main() {
       );
       expect(
         utf8.decode(base64Decode(tv.requests.last.queryParameters['name']!)),
-        'UniRemote',
+        'KrisKontroller',
       );
     });
     test(
@@ -358,6 +358,10 @@ void main() {
       tv = TelevisionFixture(await HttpServer.bindSecure(_host, port, cert));
       await p.connect(selected, res.credential);
       expect(tv.requests.last.queryParameters['token'], 'fixture-grant');
+      expect(
+        utf8.decode(base64Decode(tv.requests.last.queryParameters['name']!)),
+        'KrisKontroller',
+      );
       await p.disconnect();
       await tv.close();
       tv = TelevisionFixture(
@@ -382,11 +386,17 @@ void main() {
         wire = Completer<String>();
     final p = SamsungProvider(classicPort: server.port, testLoopback: true);
     final peers = <Socket>[];
+    final handshake = <int>[];
     server.listen((sock) {
       peers.add(sock);
       var approved = false;
       sock.listen((data) async {
         if (!approved) {
+          handshake.addAll(data);
+          if (handshake.length < 5 ||
+              handshake.length < 5 + handshake[3] + (handshake[4] << 8)) {
+            return;
+          }
           approved = true;
           sock.add([0, 0, 0, 1, 0, 10, 0, 0]);
           await sock.flush();
@@ -412,6 +422,9 @@ void main() {
       const Credential(),
     );
     await p.key(RemoteKey.back);
+    final hello = ascii.decode(handshake, allowInvalid: true);
+    expect(hello, contains(base64Encode(utf8.encode('UniRemote'))));
+    expect(hello, endsWith(base64Encode(utf8.encode('KrisKontroller'))));
     expect(await wire.future, 'KEY_RETURN');
     await expectLater(
       p.key(RemoteKey.back, KeyAction.press),

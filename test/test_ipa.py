@@ -12,11 +12,12 @@ from verify_ipa import verify
 def macho(platform, kind):
     return struct.pack('<8I6I', 0xfeedfacf, 0x0100000c, 0, kind, 1, 24, 0, 0, 0x32, 24, platform, 0, 0, 0)
 
-def fixture(platform=2, execute=True, art=True):
+def fixture(platform=2, execute=True, art=True, identifier='app.uniremote.controller'):
     dest = io.BytesIO()
     with zipfile.ZipFile(dest, 'w') as out:
         prefix = 'Payload/Runner.app/'
-        info = {'CFBundleSupportedPlatforms':['iPhoneOS'], 'CFBundleDisplayName':'UniRemote',
+        info = {'CFBundleSupportedPlatforms':['iPhoneOS'], 'CFBundleDisplayName':'KrisKontroller',
+                'CFBundleIdentifier':identifier,'CFBundleShortVersionString':'1.0.1','CFBundleVersion':'2',
                 'CFBundlePackageType':'APPL','UIDeviceFamily':[1],'NSLocalNetworkUsageDescription':'Fixture',
                 'NSBonjourServices':['_samsungmsf._tcp','_airplay._tcp'],'CFBundleExecutable':'Runner'}
         out.writestr(prefix+'Info.plist', plistlib.dumps(info,fmt=plistlib.FMT_BINARY))
@@ -26,12 +27,16 @@ def fixture(platform=2, execute=True, art=True):
             out.writestr(entry, macho(platform,kind))
         if art:
             out.writestr(prefix+'Frameworks/App.framework/flutter_assets/assets/signal.webp', b'fixture')
+        out.writestr(prefix+'Frameworks/App.framework/flutter_assets/assets/kk-monogram.png', b'fixture')
     dest.seek(0)
     return dest
 
 class IPAValidationTests(unittest.TestCase):
     def test_device_layout(self):
         verify(fixture())
+    def test_rejects_changed_update_identity(self):
+        with self.assertRaisesRegex(ValueError,'Bundle identifier'):
+            verify(fixture(identifier='invalid.fixture'))
     def test_rejects_arm64_simulator_binary(self):
         with self.assertRaisesRegex(ValueError,'Mach-O'):
             verify(fixture(platform=7))

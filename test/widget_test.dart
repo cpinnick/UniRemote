@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:uniremote/app/controller.dart';
-import 'package:uniremote/main.dart';
-import 'package:uniremote/ui/instruments.dart';
-import 'package:uniremote/ui/style.dart';
+import 'package:kriskontroller/app/controller.dart';
+import 'package:kriskontroller/main.dart';
+import 'package:kriskontroller/ui/instruments.dart';
+import 'package:kriskontroller/ui/style.dart';
 
 import 'fakes.dart';
 
@@ -22,7 +22,7 @@ void main() {
       LocalMemory(seed ?? {'reduced': true}),
     );
     addTearDown(c.dispose);
-    await t.pumpWidget(UniRemoteApp(controller: c));
+    await t.pumpWidget(KrisKontrollerApp(controller: c));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     await t.pump();
@@ -52,6 +52,13 @@ void main() {
     'first launch → demo → remote, gestures, channel entry, streaming, voice, sources and keyboard',
     (t) async {
       final c = await app(t);
+      expect(
+        find.descendant(
+          of: find.byType(FittedBox),
+          matching: find.text('KrisKontroller'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Try offline demo'), findsOneWidget);
       await hit(t, 'Try offline demo');
       expect(find.text('Living Room'), findsOneWidget);

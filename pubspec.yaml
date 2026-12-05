@@ -1,7 +1,7 @@
-name: uniremote
+name: kriskontroller
 description: A private, local Samsung television remote for iPhone.
 publish_to: none
-version: 1.0.0+1
+version: 1.0.1+2
 environment:
   sdk: '^3.14.0'
 dependencies:
@@ -16,6 +16,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/signal.webp
+    - assets/kk-monogram.png
     - assets/fonts/DMSans-OFL.txt
     - assets/fonts/BarlowCondensed-OFL.txt
   fonts:

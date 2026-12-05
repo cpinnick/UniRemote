@@ -1,10 +1,39 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:uniremote/app/controller.dart';
-import 'package:uniremote/engine/types.dart';
+import 'package:kriskontroller/app/controller.dart';
+import 'package:kriskontroller/engine/types.dart';
 
 import 'fakes.dart';
 
 void main() {
+  test(
+    'opens a version 1.0.0 television profile and its saved preferences',
+    () async {
+      final host = fixtureHost(20), id = 'secure@$host';
+      final store = LocalMemory({
+        'onboarded': true,
+        'demo': false,
+        'auto': false,
+        'profiles': [
+          {
+            'host': host,
+            'name': 'Den',
+            'mode': 'secure',
+            'model': 'Fixture TV',
+          },
+        ],
+        'lastProfile': id,
+        'theme': 6,
+        'favorites': ['guide', 'back'],
+      });
+      final controller = RemoteController(VirtualProvider(), store);
+      addTearDown(controller.dispose);
+      await controller.init();
+      expect(controller.saved.single.id, id);
+      expect(controller.current?.name, 'Den');
+      expect(controller.theme, 6);
+      expect(controller.favorites, [RemoteKey.guide, RemoteKey.back]);
+    },
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
   test('TV-reported services can be favorited and are available only in their live inventory', () async {
     final io = VirtualProvider(),

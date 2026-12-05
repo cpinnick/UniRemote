@@ -1,8 +1,23 @@
 import Foundation
+import Security
 import XCTest
 @testable import Runner
 
 final class RunnerTests: XCTestCase {
+  func testReadsAnExistingPairingFromTheVersionOneKeychainService() throws {
+    let id = "upgrade-fixture." + UUID().uuidString
+    let record = #"{"pin":"fixture-pin","token":"fixture-token"}"#
+    let item: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "app.uniremote.televisions",
+      kSecAttrAccount as String: id
+    ]
+    let value = item.merging([kSecValueData as String: Data(record.utf8)]) { _, new in new }
+    XCTAssertEqual(SecItemAdd(value as CFDictionary, nil), errSecSuccess)
+    defer { SecItemDelete(item as CFDictionary) }
+    XCTAssertEqual(try PairingVault.read(id), record)
+  }
+
   func testPairingVaultCreatesRotatesAndForgetsOneProfile() throws {
     let id = "test." + UUID().uuidString
     let other = id + ".second"
@@ -19,7 +34,8 @@ final class RunnerTests: XCTestCase {
 
   func testHostAppDeclaresOnlySpecificBonjourServices() {
     let info = Bundle.main.infoDictionary ?? [:]
-    XCTAssertEqual(info["CFBundleDisplayName"] as? String, "UniRemote")
+    XCTAssertEqual(info["CFBundleDisplayName"] as? String, "KrisKontroller")
+    XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.uniremote.controller")
     var services = Set(info["NSBonjourServices"] as? [String] ?? [])
     // Flutter adds its debugger service to the simulator's Debug host.
     services.remove("_dartVmService._tcp")

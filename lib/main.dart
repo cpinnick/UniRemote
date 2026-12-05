@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'app/controller.dart';
+import 'branding.dart';
 import 'engine/provider.dart';
 import 'platform/device.dart';
 import 'ui/shell.dart';
@@ -11,17 +12,17 @@ import 'ui/style.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const UniRemoteApp());
+  runApp(const KrisKontrollerApp());
 }
 
-class UniRemoteApp extends StatefulWidget {
-  const UniRemoteApp({super.key, this.controller});
+class KrisKontrollerApp extends StatefulWidget {
+  const KrisKontrollerApp({super.key, this.controller});
   final RemoteController? controller;
   @override
-  State<UniRemoteApp> createState() => _UniRemoteAppState();
+  State<KrisKontrollerApp> createState() => _KrisKontrollerAppState();
 }
 
-class _UniRemoteAppState extends State<UniRemoteApp>
+class _KrisKontrollerAppState extends State<KrisKontrollerApp>
     with WidgetsBindingObserver {
   late final c =
       widget.controller ?? RemoteController(makeProvider(), DeviceBridge());
@@ -57,7 +58,7 @@ class _UniRemoteAppState extends State<UniRemoteApp>
       final light = c.theme == 5;
       return CupertinoApp(
         debugShowCheckedModeBanner: false,
-        title: 'UniRemote',
+        title: appDisplayName,
         theme: CupertinoThemeData(
           brightness: light ? Brightness.light : Brightness.dark,
           primaryColor: accent,

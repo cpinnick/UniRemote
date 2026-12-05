@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>UniRemote</string>
+	<string>KrisKontroller</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>uniremote</string>
+	<string>KrisKontroller</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -25,7 +25,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSLocalNetworkUsageDescription</key>
-<string>UniRemote finds and controls the television you approve on your home network.</string>
+<string>KrisKontroller finds and controls the television you approve on your home network.</string>
 <key>NSBonjourServices</key>
 <array><string>_samsungmsf._tcp</string><string>_airplay._tcp</string></array>
 <key>NSMicrophoneUsageDescription</key>

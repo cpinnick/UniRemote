@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import '../branding.dart';
 import 'legacy.dart';
 import 'types.dart';
 
@@ -181,7 +182,7 @@ class SamsungProvider implements TvProvider {
     final client = _opening = _http(target);
     final uri = _uri(tv, '/api/v2/channels/samsung.remote.control').replace(
       queryParameters: {
-        'name': base64Encode(utf8.encode('UniRemote')),
+        'name': base64Encode(utf8.encode(appDisplayName)),
         if (tv.mode == LinkMode.secure && token != null && token.isNotEmpty)
           'token': token,
       },
@@ -332,7 +333,7 @@ class SamsungProvider implements TvProvider {
     final event = obj['event'], data = obj['data'];
     if (event == 'ms.channel.unauthorized' || event == 'ms.channel.timeOut') {
       const error = TvFailure(
-        'The television denied or timed out on approval. Allow UniRemote on the TV and pair again.',
+        'The television denied or timed out on approval. Allow $appDisplayName on the TV and pair again.',
       );
       if (!grant.isCompleted) {
         grant.completeError(error);

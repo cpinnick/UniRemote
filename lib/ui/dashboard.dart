@@ -29,11 +29,11 @@ extension _Controls on _Shell {
                       ),
                     ],
                   ),
-                  child: Brand(size: 74, color: s.a),
+                  child: Brand(size: 74, sweep: s.motion == 0 ? null : t),
                 ),
                 gap(10),
                 Text(
-                  'UniRemote',
+                  appDisplayName,
                   style: type(
                     32,
                     s.text,

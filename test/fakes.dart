@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:uniremote/platform/device.dart';
-import 'package:uniremote/engine/types.dart';
+import 'package:kriskontroller/platform/device.dart';
+import 'package:kriskontroller/engine/types.dart';
 
 // Synthetic RFC 1918 hosts for the in-memory television provider.
 String fixtureHost(int node) => '10.255.255.$node';

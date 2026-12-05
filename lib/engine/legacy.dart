@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../branding.dart';
 import 'types.dart';
 
 List<int> _field(List<int> data) => [
@@ -74,8 +75,10 @@ class ClassicSession {
         100,
         0,
         ..._label(socket.address.address),
-        ..._label('UniRemote'),
-        ..._label('UniRemote'),
+        ..._label(
+          'UniRemote',
+        ), // Stable classic client ID used by existing TV approvals.
+        ..._label(appDisplayName),
       ]),
     );
     await _grant.future.timeout(

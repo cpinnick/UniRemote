@@ -1,4 +1,4 @@
-name: Build UniRemote for iPhone
+name: Build KrisKontroller for iPhone
 on:
   workflow_dispatch:
 
@@ -44,4 +44,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" build/iphone/UniRemote.ipa build/iphone/SHA256SUMS.txt build/iphone/simulator.png --target "$GITHUB_SHA" --title "UniRemote for iPhone · build $GITHUB_RUN_NUMBER" --notes "Device release IPA for signing with AltStore Classic. The included screenshot is from an iPhone simulator."
+          gh release create "iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" build/iphone/KrisKontroller.ipa build/iphone/SHA256SUMS.txt build/iphone/simulator.png --target "$GITHUB_SHA" --title "KrisKontroller 1.0.1 for iPhone · build $GITHUB_RUN_NUMBER" --notes "Device release IPA for signing with AltStore Classic. The included screenshot is from an iPhone simulator."

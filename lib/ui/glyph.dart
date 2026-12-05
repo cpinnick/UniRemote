@@ -403,50 +403,30 @@ class _Glyph extends CustomPainter {
 }
 
 class Brand extends StatelessWidget {
-  const Brand({
-    super.key,
-    this.size = 31,
-    this.color = const Color(0xff55a8ff),
-  });
+  const Brand({super.key, this.size = 31, this.sweep});
   final double size;
-  final Color color;
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: _Brand(color));
-}
+  final double? sweep;
 
-class _Brand extends CustomPainter {
-  _Brand(this.color);
-  final Color color;
   @override
-  void paint(Canvas c, Size s) {
-    c.scale(s.width / 34, s.height / 34);
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.7
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    c.drawPath(
-      Path()
-        ..moveTo(8.8, 6.6)
-        ..lineTo(6.6, 18.7)
-        ..cubicTo(4.6, 31, 24.4, 32.5, 26.6, 19.1)
-        ..lineTo(28.5, 8.2),
-      p,
+  Widget build(BuildContext context) {
+    final mark = Image.asset(
+      'assets/kk-monogram.png',
+      width: size,
+      height: size,
+      filterQuality: FilterQuality.medium,
+      excludeFromSemantics: true,
     );
-    p
-      ..strokeWidth = 3.1
-      ..color = Color.lerp(color, const Color(0xffffffff), .62)!;
-    c.drawPath(
-      Path()
-        ..moveTo(15.1, 7.7)
-        ..lineTo(13.5, 17.5)
-        ..cubicTo(12.7, 22.7, 19.5, 23.2, 20.6, 17.6)
-        ..lineTo(21.6, 12.3),
-      p,
+    final t = sweep;
+    if (t == null || t <= 0 || t >= 1) return mark;
+    final x = -2 + 4 * t;
+    return ShaderMask(
+      blendMode: BlendMode.srcATop,
+      shaderCallback: (rect) => LinearGradient(
+        begin: Alignment(x - .45, -.18),
+        end: Alignment(x + .45, .18),
+        colors: const [Color(0x00dcf6ff), Color(0xa4dcf6ff), Color(0x00dcf6ff)],
+      ).createShader(rect),
+      child: mark,
     );
   }
-
-  @override
-  bool shouldRepaint(_Brand old) => color != old.color;
 }

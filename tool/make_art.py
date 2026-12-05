@@ -1,9 +1,9 @@
-"""Regenerate UniRemote's original screen artwork and app marks, using Pillow."""
+"""Regenerate the original television artwork and KrisKontroller app marks."""
 from pathlib import Path
-from math import sin, cos, exp, pi
+from math import sin, cos, exp
 from random import Random
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
-import json
+from make_brand import generate_brand
 
 root = Path(__file__).resolve().parents[1]
 rng = Random(24)
@@ -59,37 +59,4 @@ for layer,(base,amp,phase,color) in enumerate([
         draw.line(pts,fill=tuple(int((b+c*tint)) for b,c in zip((5,15,32),color)),width=2 if j==0 else 1)
 art.save(root/'assets/signal.webp',quality=94,method=5)
 
-def mark_image(n, background):
-    s=n*3
-    im=Image.new('RGBA',(s,s),(0,0,0,0))
-    if background:
-        d=ImageDraw.Draw(im)
-        for y in range(s):
-            k=(1-y/s)**2
-            d.line((0,y,s,y),fill=(int(7+13*k),int(12+20*k),int(22+30*k),255))
-    # Tilted twin open U tracks. Round caps and a luminous terminal form the identity.
-    d=ImageDraw.Draw(im)
-    def path(points,width,color):
-        p=[(round(x*s),round(y*s)) for x,y in points]
-        thick=round(width*s)
-        d.line(p,fill=color,width=thick,joint='curve')
-        for x,y in (p[0],p[-1]):
-            d.ellipse((x-thick/2,y-thick/2,x+thick/2,y+thick/2),fill=color)
-    def track(cx,cy,rx,ry,top,left):
-        pts=[(cx-rx,top)]
-        pts.extend((cx+rx*cos(pi-i*pi/48),cy+ry*sin(pi-i*pi/48)) for i in range(49))
-        pts.append((cx+rx,left))
-        return [(x+.18*(.5-y),y) for x,y in pts]
-    path(track(.5,.53,.24,.20,.24,.27),.078,(73,163,255,255))
-    path(track(.5,.50,.11,.107,.26,.38),.066,(200,231,255,255))
-    return im.resize((n,n),Image.Resampling.LANCZOS)
-icons=root/'ios/Runner/Assets.xcassets/AppIcon.appiconset'
-large=mark_image(1024,True).convert('RGB')
-for item in json.loads((icons/'Contents.json').read_text())['images']:
-    if 'filename' in item:
-        side=round(float(item['size'].split('x')[0])*int(item['scale'][0]))
-        large.resize((side,side),Image.Resampling.LANCZOS).save(icons/item['filename'])
-large.resize((192,192),Image.Resampling.LANCZOS).save(root/'web/icon.png')
-launch=icons.parent/'LaunchImage.imageset'
-for suffix,scale in [('',1),('@2x',2),('@3x',3)]:
-    mark_image(88*scale,False).save(launch/('LaunchImage'+suffix+'.png'))
+generate_brand()

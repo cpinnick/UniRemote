@@ -14,7 +14,7 @@ except OSError:
     preview_server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
 with preview_server as server:
     url = 'http://127.0.0.1:%d/' % server.server_port
-    print('UniRemote demo:', url, '\nClose this window when finished.', flush=True)
+    print('KrisKontroller demo:', url, '\nClose this window when finished.', flush=True)
     if '--no-browser' not in sys.argv[1:]:
         webbrowser.open(url)
     server.serve_forever()

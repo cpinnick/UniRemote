@@ -478,7 +478,7 @@ extension _Studio on _Shell {
               },
             ),
         ]),
-        SectionHead('About UniRemote'),
+        SectionHead('About $appDisplayName'),
         cluster([
           const LineItem(
             G.lock,
@@ -498,7 +498,7 @@ extension _Studio on _Shell {
           ),
           const LineItem(
             G.remote,
-            'UniRemote 1.0',
+            '$appDisplayName $appVersion',
             'Samsung television remote for iPhone',
           ),
         ]),

@@ -48,7 +48,9 @@ def verify(path):
         require(len(bundles) == 1, 'Expected one application.')
         info = plistlib.loads(ipa.read(bundles[0]))
         require(info.get('CFBundleSupportedPlatforms') == ['iPhoneOS'], 'Expected an iPhoneOS build.')
-        require(info.get('CFBundleDisplayName') == 'UniRemote' and info.get('CFBundlePackageType') == 'APPL', 'Wrong application.')
+        require(info.get('CFBundleDisplayName') == 'KrisKontroller' and info.get('CFBundlePackageType') == 'APPL', 'Wrong application.')
+        require(info.get('CFBundleIdentifier') == 'app.uniremote.controller', 'Bundle identifier is incompatible with existing installations.')
+        require((info.get('CFBundleShortVersionString'), info.get('CFBundleVersion')) == ('1.0.1', '2'), 'Unexpected release version or build number.')
         require(1 in info.get('UIDeviceFamily', []), 'iPhone is not a supported device.')
         require(info.get('NSLocalNetworkUsageDescription') and set(info.get('NSBonjourServices',[])) == {'_samsungmsf._tcp','_airplay._tcp'}, 'Unexpected release Bonjour permissions.')
         require(not info.get('NSAppTransportSecurity', {}).get('NSAllowsArbitraryLoads'), 'Unrestricted network exception.')
@@ -59,6 +61,7 @@ def verify(path):
             require(ipa.getinfo(full).external_attr >> 16 & stat.S_IXUSR, 'Executable permission missing: '+member)
             require(device_binary(ipa.read(full),kind), 'Expected an arm64 iOS Mach-O: '+member)
         require(any(n.endswith('/flutter_assets/assets/signal.webp') for n in names), 'Missing bundled screen artwork.')
+        require(any(n.endswith('/flutter_assets/assets/kk-monogram.png') for n in names), 'Missing KK monogram.')
         require(not any(n.endswith(('.key','.p12','.pem')) for n in names), 'Unexpected private key material.')
     print('Verified arm64 iPhoneOS executable, Flutter frameworks, resources, permissions and ZIP integrity.')
 
