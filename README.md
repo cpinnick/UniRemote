@@ -2,7 +2,7 @@
 
 <img src="web/icon.png" width="80" height="80" alt="Metallic KK monogram with electric blue illumination">
 
-An iPhone remote for Samsung televisions, built with Flutter and a native iOS bridge. It pairs directly with the TV on your home network. The app has no account, ads, subscriptions, analytics or SmartThings dependency.
+An iPhone remote for Samsung and Vizio SmartCast televisions, built with Flutter and a native iOS bridge. Pair directly with a television on your home network or explore both manufacturers in the offline demo.
 
 ## Install on your iPhone
 
@@ -23,6 +23,10 @@ To preview the interface on Windows, build the web target using the commands bel
 
 ## Use your television
 
+- **Vizio SmartCast** uses local HTTPS on 7345 or 9000. Choose the discovered television or enter its address. Review the certificate, request a PIN, then enter the four digits shown on the television. Quick Start may be needed for power-on. You can change that setting on the television.
+- **Vizio inputs and apps** come from the selected television. Open an app on the TV and refresh the launcher to add its verified shortcut for this connection. For text entry, focus a field on the TV and send printable ASCII from the phone.
+- **Studio → App settings** offers five motion profiles and a replay of the startup sequence. **Devices → Run demo discovery** previews both pairing flows. The simulated Vizio PIN is 2468.
+
 - Turn on the TV and put the iPhone on the same home network. Tap **Find a television**, allow **Local Network**, then select the TV. If discovery misses it, enter the private IPv4 address from the TV’s network settings.
 - Use secure port **8002** first. Review the TV name, address and certificate, request pairing, then select **Allow** on the TV. KrisKontroller saves the certificate fingerprint and issued token in the iPhone Keychain. If the certificate changes, verify the television before forgetting and pairing its profile again.
 - Older sets can use **8001** or the classic **55000** connection with on-screen approval on a trusted home network. PIN-encrypted 2014–2015 sets need a different provider. Discovery uses declared Bonjour services, direct device identification and saved addresses.
@@ -42,7 +46,9 @@ The Windows helper resolves the current user profile, checks the C-drive project
 .\tool\flutter.ps1 build web --release --no-web-resources-cdn --no-tree-shake-icons
 ```
 
-The television provider contract lives in `lib/engine/types.dart`, Samsung transports in `lib/engine/`, application state in `lib/app/`, and visuals in `lib/ui/`. The iOS bridge handles Keychain, Bonjour, network changes and on-device speech. Another manufacturer can implement `TvProvider` and reuse the controls.
+The provider contract lives in `lib/engine/types.dart`, the Samsung and SmartCast transports in `lib/engine/`, application state in `lib/app/`, and visuals in `lib/ui/`. The iOS bridge handles Keychain, Bonjour, network changes and on-device speech.
+
+The SmartCast implementation follows the published wire protocol. Source and in-app notices credit the MIT-licensed mappings. [SmartCast API notes](https://github.com/exiva/Vizio_SmartCast_API) · [pyvizio](https://github.com/raman325/pyvizio) · [vizaio](https://github.com/raman325/vizaio) · [Home Assistant integration](https://www.home-assistant.io/integrations/vizio/)
 
 ## Credits
 

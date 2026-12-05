@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -26,10 +28,33 @@ class _KrisKontrollerAppState extends State<KrisKontrollerApp>
     with WidgetsBindingObserver {
   late final c =
       widget.controller ?? RemoteController(makeProvider(), DeviceBridge());
+  bool lighterEffects = false;
+  int frames = 0, slow = 0, clearWindows = 0;
+  void sample(List<FrameTiming> values) {
+    if (!mounted || c.backgrounded) return;
+    for (final frame in values) {
+      frames++;
+      if (frame.rasterDuration.inMicroseconds > 18000 ||
+          frame.buildDuration.inMicroseconds > 18000)
+        slow++;
+    }
+    if (frames < 70) return;
+    if (slow > frames ~/ 4) {
+      clearWindows = 0;
+      if (!lighterEffects) setState(() => lighterEffects = true);
+    } else if (slow < 3 && ++clearWindows >= 5 && lighterEffects) {
+      setState(() => lighterEffects = false);
+      clearWindows = 0;
+    }
+    frames = 0;
+    slow = 0;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SchedulerBinding.instance.addTimingsCallback(sample);
     unawaited(c.init());
   }
 
@@ -43,6 +68,7 @@ class _KrisKontrollerAppState extends State<KrisKontrollerApp>
 
   @override
   void dispose() {
+    SchedulerBinding.instance.removeTimingsCallback(sample);
     WidgetsBinding.instance.removeObserver(this);
     if (widget.controller == null) c.dispose();
     super.dispose();
@@ -72,6 +98,8 @@ class _KrisKontrollerAppState extends State<KrisKontrollerApp>
         builder: (context, child) {
           final motion = c.reduced || MediaQuery.disableAnimationsOf(context)
               ? 0.0
+              : lighterEffects
+              ? c.motion.clamp(0.0, .45)
               : c.motion;
           return TweenAnimationBuilder<Color?>(
             tween: ColorTween(end: accent),
@@ -88,7 +116,10 @@ class _KrisKontrollerAppState extends State<KrisKontrollerApp>
                   value: light
                       ? SystemUiOverlayStyle.dark
                       : SystemUiOverlayStyle.light,
-                  child: FocusTraversalGroup(child: child!),
+                  child: TickerMode(
+                    enabled: !c.backgrounded,
+                    child: FocusTraversalGroup(child: child!),
+                  ),
                 ),
               ),
             ),

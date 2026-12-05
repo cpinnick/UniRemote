@@ -50,9 +50,9 @@ def verify(path):
         require(info.get('CFBundleSupportedPlatforms') == ['iPhoneOS'], 'Expected an iPhoneOS build.')
         require(info.get('CFBundleDisplayName') == 'KrisKontroller' and info.get('CFBundlePackageType') == 'APPL', 'Wrong application.')
         require(info.get('CFBundleIdentifier') == 'app.uniremote.controller', 'Bundle identifier is incompatible with existing installations.')
-        require((info.get('CFBundleShortVersionString'), info.get('CFBundleVersion')) == ('1.0.1', '2'), 'Unexpected release version or build number.')
+        require((info.get('CFBundleShortVersionString'), info.get('CFBundleVersion')) == ('1.1.0', '3'), 'Unexpected release version or build number.')
         require(1 in info.get('UIDeviceFamily', []), 'iPhone is not a supported device.')
-        require(info.get('NSLocalNetworkUsageDescription') and set(info.get('NSBonjourServices',[])) == {'_samsungmsf._tcp','_airplay._tcp'}, 'Unexpected release Bonjour permissions.')
+        require(info.get('NSLocalNetworkUsageDescription') and set(info.get('NSBonjourServices',[])) == {'_samsungmsf._tcp','_airplay._tcp','_viziocast._tcp'}, 'Unexpected release Bonjour permissions.')
         require(not info.get('NSAppTransportSecurity', {}).get('NSAllowsArbitraryLoads'), 'Unrestricted network exception.')
         base = bundles[0].rsplit('/',1)[0] + '/'
         require(base+'embedded.mobileprovision' not in names, 'Expected an unsigned package for local provisioning.')

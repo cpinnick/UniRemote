@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/types.dart';
+import '../engine/vizio_keys.dart';
 import '../platform/device.dart';
 
 enum Session { idle, approving, online, recovering }
@@ -14,6 +15,23 @@ const demoTV = Television(
   model: 'Samsung The Frame',
   firmware: 'Demo firmware',
 );
+
+const demoVizio = Television(
+  host: 'demo-vizio',
+  name: 'Screening Room',
+  model: 'Vizio SmartCast',
+  mode: LinkMode.smartcast,
+  port: 7345,
+  firmware: 'Demo firmware',
+);
+const motionNames = [
+  'Reduced Motion',
+  'Minimal',
+  'Standard',
+  'Enhanced',
+  'Cinematic',
+];
+const motionValues = [0.0, .25, .5, .75, 1.0];
 
 class RemoteController extends ChangeNotifier {
   RemoteController(this.provider, this.device) {
@@ -37,7 +55,96 @@ class RemoteController extends ChangeNotifier {
       appsBusy = false;
   int theme = 1, haptics = 1, volume = 18, channel = 7, order = 0;
   int? customAccent;
-  double glow = .78, motion = .80;
+  double glow = .78, motion = 1, sensitivity = .5;
+  String motionName = 'Cinematic', demoVizioName = 'Screening Room';
+  bool demoIsVizio = false, demoVizioSaved = true;
+  String? demoVizioMac;
+  final favoriteTvs = <String>{};
+  TvReadings readings = const TvReadings();
+  int resumeSequence = 0;
+  bool get backgrounded => _paused;
+  List<Television> get demoTvs => [
+    if (demoSaved) demoTV.edit(name: demoName, mac: demoMac),
+    if (demoVizioSaved) demoVizio.edit(name: demoVizioName, mac: demoVizioMac),
+  ];
+  final declinedKeys = <RemoteKey>{};
+  bool supports(RemoteKey key) =>
+      !shown.vizio ||
+      (vizioCode(key) != null && (demo || !declinedKeys.contains(key)));
+  List<String> get inputNames =>
+      demo ? ['HDMI 1', 'HDMI 2', 'SmartCast'] : readings.inputs.keys.toList();
+  void setMotion(String name) {
+    final index = motionNames.indexOf(name);
+    if (index < 0) return;
+    motionName = name;
+    motion = motionValues[index];
+    reduced = index == 0;
+    persist();
+  }
+
+  void favoriteTv(Television tv) {
+    if (!favoriteTvs.remove(tv.id)) favoriteTvs.add(tv.id);
+    persist();
+  }
+
+  Future<void> chooseInput(String name) async {
+    if (!inputNames.contains(name)) return;
+    if (demo) {
+      demoInput = name;
+      signal('Demo input · ' + name);
+      return;
+    }
+    try {
+      await (provider as SmartCastControl).selectInput(name);
+      signal('Input change accepted.');
+    } catch (e) {
+      signal(_message(e), error: true);
+    }
+  }
+
+  Future<void> smartPower(bool on) async {
+    if (demo) {
+      demoPower = on;
+      signal(on ? 'Demo TV awake.' : 'Demo TV in standby.');
+      return;
+    }
+    try {
+      await (provider as SmartCastControl).setPower(on);
+      signal('Power command accepted.');
+    } catch (e) {
+      signal(_message(e), error: true);
+    }
+  }
+
+  Future<void> beginPin(PairCandidate target) async {
+    if (demo) return;
+    final old = await device.readSecret(target.tv.id);
+    if (old.pin != null && old.pin != target.pin)
+      throw const TvFailure(
+        'Certificate changed. Verify the TV and forget the old profile before pairing.',
+      );
+    await (provider as SmartCastControl).beginPin(target);
+  }
+
+  Future<void> cancelPin() async {
+    if (!demo && provider is SmartCastControl)
+      await (provider as SmartCastControl).cancelPin();
+  }
+
+  Future<bool> submitPin(PairCandidate target, String digits) async {
+    if (demo) {
+      if (digits != '2468')
+        throw const TvFailure(
+          'Demo PIN rejected. Use 2468 to approve this television.',
+        );
+      return pair(target);
+    }
+    final version = _session;
+    final granted = await (provider as SmartCastControl).finishPin(digits);
+    if (version != _session || _paused) return false;
+    return pair(target, granted: granted);
+  }
+
   String demoName = 'Living Room';
   String? demoMac;
   bool demoSaved = true;
@@ -65,7 +172,9 @@ class RemoteController extends ChangeNotifier {
   Timer? _retryTimer;
   Future<void> _saving = Future.value();
   Television get shown => demo
-      ? demoTV.edit(name: demoName, mac: demoMac)
+      ? (demoIsVizio
+            ? demoVizio.edit(name: demoVizioName, mac: demoVizioMac)
+            : demoTV.edit(name: demoName, mac: demoMac))
       : current ?? const Television(host: '', name: 'Choose a TV');
   bool get active => demo ? demoPower : session == Session.online;
   bool get canHold => active && (demo || current?.mode != LinkMode.legacy);
@@ -98,7 +207,19 @@ class RemoteController extends ChangeNotifier {
       services.any((s) => s.name == id) ||
       RegExp(r'^app/[A-Za-z0-9_.-]{1,120}$').hasMatch(id);
   List<InstalledApp> get apps => demo
-      ? [for (final s in services) InstalledApp(s.ids.first, s.name)]
+      ? [
+          for (final s in services.where(
+            (v) =>
+                !shown.vizio ||
+                [
+                  'Netflix',
+                  'Prime Video',
+                  'YouTube',
+                  'Disney+',
+                ].contains(v.name),
+          ))
+            InstalledApp(s.ids.first, s.name),
+        ]
       : installed;
   void signal(String value, {bool error = false}) {
     if (_closed) return;
@@ -124,7 +245,24 @@ class RemoteController extends ChangeNotifier {
       order = _integer(m['layout'], 0, 0, 1);
       customAccent = m['accent'] is int ? m['accent'] as int : null;
       glow = _fraction(m['glow'], .78);
-      motion = _fraction(m['motion'], .80);
+      motion = _fraction(m['motion'], 1);
+      motionName = motionNames.contains(m['motionName'])
+          ? m['motionName']
+          : reduced
+          ? motionNames.first
+          : motionNames[(motion * 4).round()];
+      sensitivity = _fraction(m['sensitivity'], .5);
+      favoriteTvs.addAll(
+        (m['favoriteTvs'] is List ? m['favoriteTvs'] as List : [])
+            .whereType<String>(),
+      );
+      demoIsVizio = m['demoIsVizio'] == true;
+      demoVizioSaved = m['demoVizioSaved'] != false;
+      demoVizioName = m['demoVizioName'] is String
+          ? m['demoVizioName']
+          : 'Screening Room';
+      demoVizioMac = cleanMac(m['demoVizioMac'] as String?);
+      demoPower = demoIsVizio ? demoVizioSaved : demoSaved;
       lastProfile = m['lastProfile'] is String ? m['lastProfile'] : '';
       if (m['sequences'] case final Map stored) {
         for (final entry in stored.entries) {
@@ -215,6 +353,13 @@ class RemoteController extends ChangeNotifier {
       'accent': customAccent,
       'glow': glow,
       'motion': motion,
+      'motionName': motionName,
+      'sensitivity': sensitivity,
+      'favoriteTvs': favoriteTvs.toList(),
+      'demoVizioSaved': demoVizioSaved,
+      'demoIsVizio': demoIsVizio,
+      'demoVizioName': demoVizioName,
+      'demoVizioMac': demoVizioMac,
       'lastProfile': lastProfile,
       'favorites': favorites.map((k) => k.name).toList(),
       'appOrder': [...appOrder],
@@ -240,6 +385,7 @@ class RemoteController extends ChangeNotifier {
     demo = value;
     onboarded = true;
     session = Session.idle;
+    readings = const TvReadings();
     installed = [];
     found.clear();
     keyboard = false;
@@ -248,7 +394,7 @@ class RemoteController extends ChangeNotifier {
     scanning = false;
     notice = '';
     last = '';
-    demoPower = demoSaved;
+    demoPower = demoIsVizio ? demoVizioSaved : demoSaved;
     demoMuted = false;
     demoActivity = 'Home';
     demoInput = 'HDMI 1';
@@ -286,7 +432,11 @@ class RemoteController extends ChangeNotifier {
     try {
       if (demo) {
         await Future<void>.delayed(const Duration(milliseconds: 650));
-        if (run == _scan) found.add(shown);
+        if (run == _scan)
+          found.addAll([
+            demoTV.edit(name: demoName),
+            demoVizio.edit(name: demoVizioName),
+          ]);
         return;
       }
       if (!device.native)
@@ -298,7 +448,9 @@ class RemoteController extends ChangeNotifier {
         throw const TvFailure(
           'Connect your iPhone to the same Wi-Fi or Ethernet network as the TV.',
         );
-      final hints = <String, String>{for (final tv in saved) tv.host: tv.name};
+      final hints = <String, String>{
+        for (final tv in saved) tv.host: tv.vizio ? 'vizio:' + tv.name : '',
+      };
       try {
         final advertised = await device.browse();
         for (final entry in advertised.entries) {
@@ -313,12 +465,26 @@ class RemoteController extends ChangeNotifier {
       }
       for (final host in hints.keys.where(isLocalHost).take(32)) {
         if (run != _scan) return;
-        final reported = await provider.identify(host);
-        final tv =
-            reported ??
-            (hints[host]!.isEmpty
-                ? null
-                : Television(host: host, name: hints[host]!));
+        final hint = hints[host]!;
+        Television? tv;
+        if (hint.startsWith('vizio:')) {
+          try {
+            tv = (await provider.prepare(
+              Television(
+                host: host,
+                name: hint.substring(6),
+                mode: LinkMode.smartcast,
+              ),
+            )).tv;
+          } on TvFailure {
+            continue;
+          }
+        } else {
+          tv = await provider.identify(host);
+          // Samsung-specific Bonjour service is a direct manufacturer advertisement.
+          if (tv == null && hint.isNotEmpty)
+            tv = Television(host: host, name: hint);
+        }
         if (tv != null && run == _scan) {
           found.add(tv);
           notifyListeners();
@@ -335,7 +501,7 @@ class RemoteController extends ChangeNotifier {
   }
 
   Future<PairCandidate> prepare(Television tv) async {
-    if (demo) return PairCandidate(shown);
+    if (demo) return PairCandidate(tv.host.startsWith('demo') ? tv : shown);
     if (!device.native)
       throw const TvFailure('Pairing requires the iPhone app.');
     if (!isLocalHost(tv.host))
@@ -346,12 +512,18 @@ class RemoteController extends ChangeNotifier {
     return provider.prepare(tv);
   }
 
-  Future<bool> pair(PairCandidate target, {bool remembered = false}) async {
+  Future<bool> pair(
+    PairCandidate target, {
+    bool remembered = false,
+    Credential? granted,
+  }) async {
     final run = ++_session;
     _retryTimer?.cancel();
     _userDisconnected = false;
     installed = [];
     keyboard = false;
+    readings = const TvReadings();
+    declinedKeys.clear();
     session = Session.approving;
     notice = '';
     notifyListeners();
@@ -360,7 +532,14 @@ class RemoteController extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 650));
         if (run != _session) return false;
         demoPower = true;
-        demoSaved = true;
+        demoIsVizio = target.tv.vizio;
+        if (demoIsVizio) {
+          demoVizioSaved = true;
+        } else {
+          demoSaved = true;
+        }
+        demoInput = 'HDMI 1';
+        demoMuted = false;
         session = Session.online;
         persist();
         signal('Demo TV paired.');
@@ -372,9 +551,9 @@ class RemoteController extends ChangeNotifier {
         throw const TvFailure(
           'The certificate changed. Verify the television, forget its old profile, then pair again.',
         );
-      final result = await provider.connect(target, old);
+      final result = await provider.connect(target, granted ?? old);
       if (run != _session) return false;
-      if (result.tv.mode == LinkMode.secure)
+      if (result.tv.protected)
         await device.writeSecret(target.tv.id, result.credential);
       if (run != _session) return false;
       final prior = saved.where((v) => v.id == target.tv.id).firstOrNull;
@@ -414,7 +593,7 @@ class RemoteController extends ChangeNotifier {
       !_userDisconnected &&
       lan &&
       current != null &&
-      current!.mode == LinkMode.secure;
+      current!.protected;
   Future<void> reconnect() async {
     final tv = current;
     if (tv == null ||
@@ -461,6 +640,7 @@ class RemoteController extends ChangeNotifier {
       _retryTimer?.cancel();
       unawaited(provider.disconnect());
       session = Session.idle;
+      readings = const TvReadings();
       installed = [];
       keyboard = false;
     } else if (autoConnect && _mayRecover && session == Session.idle) {
@@ -473,6 +653,7 @@ class RemoteController extends ChangeNotifier {
   void lifecycle(bool paused) {
     if (_paused == paused) return;
     _paused = paused;
+    if (!paused) resumeSequence++;
     if (paused) {
       _voiceRun++;
       voiceBusy = false;
@@ -482,6 +663,7 @@ class RemoteController extends ChangeNotifier {
         _session++;
         unawaited(provider.disconnect());
         session = Session.idle;
+        readings = const TvReadings();
         installed = [];
         keyboard = false;
       }
@@ -502,6 +684,10 @@ class RemoteController extends ChangeNotifier {
   void _event(TvEvent e) {
     if (demo || _closed) return;
     switch (e.kind) {
+      case EventKind.readings:
+        readings = e.value as TvReadings;
+      case EventKind.unsupportedKey:
+        declinedKeys.add(e.value as RemoteKey);
       case EventKind.apps:
         installed = e.value as List<InstalledApp>;
         _otherServices = [
@@ -524,10 +710,12 @@ class RemoteController extends ChangeNotifier {
         _userDisconnected = true;
         _retryTimer?.cancel();
         session = Session.idle;
+        readings = const TvReadings();
         installed = [];
         keyboard = false;
         signal(_message(e.value), error: true);
       case EventKind.lost:
+        readings = const TvReadings();
         installed = [];
         keyboard = false;
         session = Session.idle;
@@ -543,6 +731,7 @@ class RemoteController extends ChangeNotifier {
     _userDisconnected = true;
     await provider.disconnect();
     session = Session.idle;
+    readings = const TvReadings();
     installed = [];
     keyboard = false;
     signal('Disconnected.');
@@ -557,6 +746,7 @@ class RemoteController extends ChangeNotifier {
     try {
       await device.eraseSecret(tv.id);
       saved.removeWhere((s) => s.id == tv.id);
+      favoriteTvs.remove(tv.id);
       persist();
     } catch (_) {
       signal('Could not remove the saved pairing.', error: true);
@@ -574,6 +764,7 @@ class RemoteController extends ChangeNotifier {
       host: tv.host,
       name: trimmed,
       mode: tv.mode,
+      port: tv.port,
       model: tv.model,
       firmware: tv.firmware,
       deviceId: tv.deviceId,
@@ -603,6 +794,10 @@ class RemoteController extends ChangeNotifier {
           demo
               ? 'Wake the demo television first.'
               : 'Connect a television first.',
+        );
+      if (!supports(k))
+        throw const TvFailure(
+          'This control has no verified SmartCast command.',
         );
       if (!demo) {
         await provider.key(k, action);
@@ -701,7 +896,7 @@ class RemoteController extends ChangeNotifier {
       if (autoConnect &&
           tv.id == current?.id &&
           session == Session.idle &&
-          tv.mode == LinkMode.secure) {
+          tv.protected) {
         _userDisconnected = false;
         _retry = 0;
         _schedule();

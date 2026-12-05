@@ -219,8 +219,14 @@ class TvArt extends StatelessWidget {
 }
 
 class Radar extends StatelessWidget {
-  const Radar({super.key, this.active = true, this.tv = false});
+  const Radar({
+    super.key,
+    this.active = true,
+    this.tv = false,
+    this.contacts = 0,
+  });
   final bool active, tv;
+  final int contacts;
   @override
   Widget build(BuildContext context) {
     final s = Skin.of(context);
@@ -234,8 +240,9 @@ class Radar extends StatelessWidget {
               child: Cycle(
                 period: const Duration(milliseconds: 3400),
                 play: active,
-                builder: (a) =>
-                    CustomPaint(painter: _RadarPaint(a, s.a, s.line, s.glow)),
+                builder: (a) => CustomPaint(
+                  painter: _RadarPaint(a, s.a, s.line, s.glow, contacts),
+                ),
               ),
             ),
             if (tv)
@@ -260,10 +267,12 @@ class Radar extends StatelessWidget {
 }
 
 class _RadarPaint extends CustomPainter {
-  _RadarPaint(this.t, this.a, this.line, this.glow) : super(repaint: t);
+  _RadarPaint(this.t, this.a, this.line, this.glow, this.contacts)
+    : super(repaint: t);
   final Animation<double> t;
   final Color a, line;
   final double glow;
+  final int contacts;
   @override
   void paint(Canvas c, Size s) {
     final center = s.center(Offset.zero), r = s.height * .48;
@@ -310,8 +319,25 @@ class _RadarPaint extends CustomPainter {
         ..strokeWidth = 1,
     );
     c.restore();
-    for (final xy in [const Offset(.58, -.31), const Offset(-.44, .42)]) {
-      final o = center + xy * r;
+    for (var i = 0; i < 64; i++) {
+      final a = i * math.pi / 32, u = Offset(math.cos(a), math.sin(a));
+      p
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .7
+        ..color = line;
+      c.drawLine(
+        center + u * r * .97,
+        center + u * r * (i % 8 == 0 ? 1.05 : 1.0),
+        p,
+      );
+    }
+    for (var i = 0; i < math.min(contacts, 12); i++) {
+      final angle = i * 2.4 - .47,
+          o =
+              center +
+              Offset(math.cos(angle), math.sin(angle)) *
+                  r *
+                  (.45 + .09 * (i % 4));
       c.drawCircle(o, 3, Paint()..color = a);
       c.drawCircle(o, 6, p..color = a.withValues(alpha: .25));
     }
@@ -319,7 +345,10 @@ class _RadarPaint extends CustomPainter {
 
   @override
   bool shouldRepaint(_RadarPaint old) =>
-      a != old.a || line != old.line || glow != old.glow;
+      a != old.a ||
+      line != old.line ||
+      glow != old.glow ||
+      contacts != old.contacts;
 }
 
 class Dial extends StatefulWidget {
@@ -583,7 +612,25 @@ class Rocker extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 7),
-        caps(volume ? 'VOL' : 'CH', s.sub, size: 10),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: AnimatedSwitcher(
+            duration: s.time(160),
+            child: caps(
+              volume
+                  ? ((ctrl.demo ? ctrl.demoMuted : ctrl.readings.mute) == true
+                        ? 'MUTED'
+                        : (ctrl.demo || ctrl.readings.volume != null)
+                        ? 'VOL  ' +
+                              (ctrl.demo ? ctrl.volume : ctrl.readings.volume!)
+                                  .toString()
+                        : 'VOL')
+                  : 'CH',
+              s.sub,
+              size: 10,
+            ),
+          ),
+        ),
         if (volume)
           SizedBox(
             height: 9,
@@ -592,6 +639,8 @@ class Rocker extends StatelessWidget {
                 duration: s.time(220),
                 width: ctrl.demo
                     ? 7 + ctrl.volume * .29
+                    : ctrl.readings.volume != null
+                    ? 7 + ctrl.readings.volume! * .29
                     : ctrl.last.startsWith('Volume')
                     ? 24
                     : 8,
@@ -624,6 +673,8 @@ class _TouchSurfaceState extends State<TouchSurface>
     duration: const Duration(milliseconds: 450),
   );
   Offset? at;
+  final trail = <Offset>[];
+  bool tracking = false;
   Offset sum = Offset.zero;
   void ripple(Offset p) {
     setState(() => at = p);
@@ -651,20 +702,41 @@ class _TouchSurfaceState extends State<TouchSurface>
         behavior: HitTestBehavior.opaque,
         onPanStart: (d) {
           sum = Offset.zero;
+          tracking = true;
+          trail
+            ..clear()
+            ..add(d.localPosition);
           ripple(d.localPosition);
         },
         onPanUpdate: (d) {
           sum += d.delta;
+          setState(() {
+            at = d.localPosition;
+            if (s.motion > 0) {
+              trail.add(d.localPosition);
+              if (trail.length > 20) trail.removeAt(0);
+            }
+          });
         },
         onPanEnd: (_) {
-          if (sum.distance < 22) return;
+          setState(() => tracking = false);
+          if (at != null) ripple(at!);
+          if (sum.distance < 38 - 28 * widget.ctrl.sensitivity) return;
           widget.ctrl.press(
             sum.dx.abs() > sum.dy.abs()
                 ? (sum.dx > 0 ? RemoteKey.right : RemoteKey.left)
                 : (sum.dy > 0 ? RemoteKey.down : RemoteKey.up),
           );
         },
+        onPanCancel: () {
+          setState(() {
+            tracking = false;
+            trail.clear();
+          });
+        },
         onTapUp: (d) {
+          sum = Offset.zero;
+          trail.clear();
           ripple(d.localPosition);
           widget.ctrl.press(RemoteKey.select);
         },
@@ -676,7 +748,15 @@ class _TouchSurfaceState extends State<TouchSurface>
               height: 196,
               width: double.infinity,
               child: CustomPaint(
-                painter: _TouchPaint(s.a, s.line, wave, at),
+                painter: _TouchPaint(
+                  s.a,
+                  s.line,
+                  wave,
+                  at,
+                  List.of(trail),
+                  tracking,
+                  sum,
+                ),
                 child: Center(
                   child: Glyph(
                     G.gesture,
@@ -694,16 +774,90 @@ class _TouchSurfaceState extends State<TouchSurface>
 }
 
 class _TouchPaint extends CustomPainter {
-  _TouchPaint(this.a, this.line, this.t, this.at) : super(repaint: t);
+  _TouchPaint(
+    this.a,
+    this.line,
+    this.t,
+    this.at,
+    this.trail,
+    this.tracking,
+    this.delta,
+  ) : super(repaint: t);
   final Color a, line;
   final Animation<double> t;
   final Offset? at;
+  final List<Offset> trail;
+  final bool tracking;
+  final Offset delta;
   @override
   void paint(Canvas c, Size s) {
     final p = Paint()..color = line;
     for (double x = 10; x < s.width; x += 13) {
       for (double y = 10; y < s.height; y += 13) {
         c.drawCircle(Offset(x, y), .8, p);
+      }
+    }
+    final mid = s.center(Offset.zero);
+    p
+      ..strokeWidth = .6
+      ..color = a.withValues(alpha: .10);
+    for (int i = -4; i <= 4; i++) {
+      c.drawLine(
+        Offset(mid.dx + i * 19, 0),
+        Offset(mid.dx + i * 66, s.height),
+        p,
+      );
+    }
+    for (final y in [.13, .27, .45, .66, .91]) {
+      c.drawLine(Offset(0, s.height * y), Offset(s.width, s.height * y), p);
+    }
+    for (final x in [14.0, s.width - 14]) {
+      for (final y in [14.0, s.height - 14]) {
+        final o = Offset(x, y);
+        p
+          ..color = a.withValues(alpha: .6)
+          ..strokeWidth = 1.2;
+        c.drawLine(o, o + Offset(x < mid.dx ? 11 : -11, 0), p);
+        c.drawLine(o, o + Offset(0, y < mid.dy ? 7 : -7), p);
+      }
+    }
+    if (at != null && (tracking || t.value < 1)) {
+      final alpha = tracking ? 1.0 : 1 - t.value;
+      for (var i = 1; i < trail.length; i++) {
+        final k = i / trail.length;
+        p
+          ..color = a.withValues(alpha: k * .65 * alpha)
+          ..strokeWidth = 1 + k * 2
+          ..strokeCap = StrokeCap.round;
+        c.drawLine(trail[i - 1], trail[i], p);
+      }
+      c.drawCircle(
+        at!,
+        20,
+        p
+          ..style = PaintingStyle.fill
+          ..shader = RadialGradient(
+            colors: [
+              a.withValues(alpha: .6 * alpha),
+              a.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: at!, radius: 20)),
+      );
+      p.shader = null;
+      c.drawCircle(at!, 3, p..color = a.withValues(alpha: alpha));
+      p.style = PaintingStyle.stroke;
+      if (delta.distance > 15) {
+        final d = delta / delta.distance;
+        final n = Offset(-d.dy, d.dx);
+        final tip = at! + d * 16;
+        c.drawLine(
+          tip,
+          tip - d * 5 + n * 4,
+          p
+            ..color = a.withValues(alpha: alpha)
+            ..strokeWidth = 1.3,
+        );
+        c.drawLine(tip, tip - d * 5 - n * 4, p);
       }
     }
     if (at != null && t.value < 1) {
@@ -717,5 +871,9 @@ class _TouchPaint extends CustomPainter {
 
   @override
   bool shouldRepaint(_TouchPaint old) =>
-      at != old.at || a != old.a || line != old.line;
+      at != old.at ||
+      a != old.a ||
+      line != old.line ||
+      tracking != old.tracking ||
+      delta != old.delta;
 }

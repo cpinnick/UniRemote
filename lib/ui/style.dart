@@ -259,14 +259,34 @@ class _PressState extends State<Press> with SingleTickerProviderStateMixin {
               child: widget.child,
               builder: (context, child) {
                 final v = _t.value.clamp(0.0, 1.0);
-                return Transform.translate(
-                  offset: Offset(0, 1.8 * v),
+                return Transform(
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, .0014)
+                    ..translateByDouble(0.0, 2.0 * v, 0, 1)
+                    ..rotateX(-.055 * v),
+                  alignment: Alignment.center,
                   child: Transform.scale(
                     scale: 1 - .035 * v,
                     child: DecoratedBox(
                       position: DecorationPosition.foreground,
                       decoration: BoxDecoration(
                         color: s.a.withValues(alpha: v * (.08 + .10 * s.glow)),
+                        border: v > .015
+                            ? Border.all(
+                                color: s.a.withValues(alpha: v * .58),
+                                width: .9,
+                              )
+                            : null,
+                        boxShadow: v > .015
+                            ? [
+                                BoxShadow(
+                                  color: s.a.withValues(
+                                    alpha: v * .11 * s.glow,
+                                  ),
+                                  blurRadius: 8,
+                                ),
+                              ]
+                            : null,
                         borderRadius: BorderRadius.circular(widget.radius),
                       ),
                       child: child,

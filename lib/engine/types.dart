@@ -1,6 +1,6 @@
 import 'dart:async';
 
-enum LinkMode { secure, plain, legacy }
+enum LinkMode { secure, plain, legacy, smartcast }
 
 enum RemoteKey {
   power('Power', 'POWER'),
@@ -96,22 +96,29 @@ class Television {
     this.model = '',
     this.firmware = '',
     this.deviceId = '',
+    this.port = 0,
     this.mac,
     this.mode = LinkMode.secure,
   });
   final String host, name, model, firmware, deviceId;
   final String? mac;
   final LinkMode mode;
+  final int port;
+  bool get vizio => mode == LinkMode.smartcast;
+  bool get protected => vizio || mode == LinkMode.secure;
+  String get brand => vizio ? 'Vizio' : 'Samsung';
   String get id => '${mode.name}@$host';
-  Television edit({String? name, String? mac, LinkMode? mode}) => Television(
-    host: host,
-    name: name ?? this.name,
-    model: model,
-    firmware: firmware,
-    deviceId: deviceId,
-    mac: mac ?? this.mac,
-    mode: mode ?? this.mode,
-  );
+  Television edit({String? name, String? mac, int? port, LinkMode? mode}) =>
+      Television(
+        host: host,
+        name: name ?? this.name,
+        model: model,
+        firmware: firmware,
+        deviceId: deviceId,
+        mac: mac ?? this.mac,
+        mode: mode ?? this.mode,
+        port: port ?? this.port,
+      );
   Map<String, dynamic> toJson() => {
     'host': host,
     'name': name,
@@ -120,6 +127,7 @@ class Television {
     'deviceId': deviceId,
     'mac': mac,
     'mode': mode.name,
+    if (port > 0) 'port': port,
   };
   factory Television.fromJson(Map data) => Television(
     host: data['host'] as String,
@@ -128,6 +136,7 @@ class Television {
     firmware: data['firmware'] as String? ?? '',
     deviceId: data['deviceId'] as String? ?? '',
     mac: cleanMac(data['mac'] as String?),
+    port: data['port'] is int ? data['port'] : 0,
     mode: LinkMode.values.byName(data['mode'] as String? ?? 'secure'),
   );
 }
@@ -212,7 +221,15 @@ const services = [
   Service('Samsung TV Plus', 'TV+', 0xffffa980, ['com.samsung.tvplus']),
 ];
 
-enum EventKind { lost, revoked, error, apps, keyboard }
+enum EventKind {
+  lost,
+  revoked,
+  error,
+  apps,
+  keyboard,
+  readings,
+  unsupportedKey,
+}
 
 class TvEvent {
   const TvEvent(this.kind, [this.value]);
@@ -224,6 +241,28 @@ class PairResult {
   const PairResult(this.tv, this.credential);
   final Television tv;
   final Credential credential;
+}
+
+class TvReadings {
+  const TvReadings({
+    this.power,
+    this.volume,
+    this.mute,
+    this.input,
+    this.inputs = const {},
+  });
+  final bool? power, mute;
+  final int? volume;
+  final String? input;
+  final Map<String, String> inputs;
+}
+
+abstract interface class SmartCastControl {
+  Future<void> beginPin(PairCandidate target);
+  Future<Credential> finishPin(String digits);
+  Future<void> cancelPin();
+  Future<void> selectInput(String name);
+  Future<void> setPower(bool on);
 }
 
 abstract interface class TvProvider {

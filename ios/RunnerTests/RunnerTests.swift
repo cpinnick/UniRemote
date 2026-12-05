@@ -39,7 +39,7 @@ final class RunnerTests: XCTestCase {
     var services = Set(info["NSBonjourServices"] as? [String] ?? [])
     // Flutter adds its debugger service to the simulator's Debug host.
     services.remove("_dartVmService._tcp")
-    XCTAssertEqual(services, Set(["_samsungmsf._tcp", "_airplay._tcp"]))
+    XCTAssertEqual(services, Set(["_samsungmsf._tcp", "_airplay._tcp", "_viziocast._tcp"]))
     let transport = info["NSAppTransportSecurity"] as? [String: Any]
     XCTAssertNotEqual(transport?["NSAllowsArbitraryLoads"] as? Bool, true)
   }

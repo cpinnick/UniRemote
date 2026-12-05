@@ -415,14 +415,25 @@ extension _Studio on _Shell {
             G.moon,
             c.reduced,
             (v) {
-              c.reduced = v;
-              c.persist();
+              c.setMotion(v ? 'Reduced Motion' : 'Cinematic');
             },
           ),
-          slider('Animation intensity', c.motion, (v) {
-            c.motion = v;
-            c.persist();
-          }),
+          for (final name in motionNames.reversed)
+            LineItem(
+              G.spark,
+              name,
+              c.motionName == name ? 'Selected motion profile' : '',
+              tap: () => c.setMotion(name),
+              trailing: c.motionName == name
+                  ? Glyph(G.check, color: Skin.of(context).a, size: 17)
+                  : null,
+            ),
+          LineItem(
+            G.play,
+            'Replay startup',
+            'Play the full introduction',
+            tap: replayFilm,
+          ),
           LineItem(
             G.gesture,
             'Haptic feedback',
@@ -499,7 +510,7 @@ extension _Studio on _Shell {
           const LineItem(
             G.remote,
             '$appDisplayName $appVersion',
-            'Samsung television remote for iPhone',
+            'Samsung and Vizio television remote for iPhone',
           ),
         ]),
       ],
@@ -523,6 +534,9 @@ class _LicensesState extends State<_Licenses> {
     }
     for (final name in ['DMSans', 'BarlowCondensed']) {
       parts.add(await rootBundle.loadString('assets/fonts/$name-OFL.txt'));
+    }
+    for (final pkg in ['pyvizio', 'vizaio']) {
+      parts.add(await rootBundle.loadString('licenses/' + pkg + '-MIT.txt'));
     }
     return parts.join('\n\n────────────\n\n');
   }

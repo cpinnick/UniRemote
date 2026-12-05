@@ -103,7 +103,7 @@ void main() {
       await c.init();
       await c.setDemo(true);
       await c.discover();
-      expect(c.found.single.host, 'demo');
+      expect(c.found.map((v) => v.brand), ['Samsung', 'Vizio']);
       expect(await c.pair(await c.prepare(c.shown)), true);
       final initial = c.volume;
       await c.voice(demoPhrase: 'volume up');

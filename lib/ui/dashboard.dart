@@ -1,62 +1,6 @@
 part of 'shell.dart';
 
 extension _Controls on _Shell {
-  Widget splash() {
-    final s = Skin.of(context);
-    return Center(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: s.motion == 0 ? 1 : 0, end: 1),
-        duration: s.time(780),
-        curve: Curves.easeOutCubic,
-        builder: (context, t, _) => Opacity(
-          opacity: t,
-          child: Transform.scale(
-            scale: .86 + .14 * t,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 94,
-                  height: 94,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: s.a.withValues(alpha: .12 * s.glow * t),
-                        blurRadius: 48,
-                        spreadRadius: 7,
-                      ),
-                    ],
-                  ),
-                  child: Brand(size: 74, sweep: s.motion == 0 ? null : t),
-                ),
-                gap(10),
-                Text(
-                  appDisplayName,
-                  style: type(
-                    32,
-                    s.text,
-                    weight: FontWeight.w700,
-                    spacing: -1.5,
-                  ),
-                ),
-                gap(17),
-                SizedBox(
-                  width: 44,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(width: 44 * t, height: 2, color: s.a),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget welcome() {
     final s = Skin.of(context);
     return Column(
@@ -71,7 +15,7 @@ extension _Controls on _Shell {
             children: [
               const Radar(tv: true),
               gap(7),
-              caps('SAMSUNG SMART TV', s.a),
+              caps('SAMSUNG  /  VIZIO', s.a),
             ],
           ),
         ),
@@ -89,8 +33,8 @@ extension _Controls on _Shell {
         gap(13),
         Text(
           c.realSupported
-              ? 'Control your Samsung television over home Wi-Fi. Select Allow on the TV when it asks to pair.'
-              : 'Explore the iPhone remote with a simulated Samsung television. The demo works entirely on this computer.',
+              ? 'Pair a Samsung or Vizio television on your home Wi-Fi. Your television approves this iPhone.'
+              : 'Explore the iPhone remote with simulated Samsung and Vizio televisions. The demo works entirely on this computer.',
           style: type(15, s.sub, height: 1.45),
         ),
         gap(24),
@@ -115,8 +59,8 @@ extension _Controls on _Shell {
         : tv.model.isNotEmpty
         ? tv.model
         : c.current == null
-        ? 'Pair a Samsung TV'
-        : 'Samsung Smart TV';
+        ? 'Pair a Samsung or Vizio TV'
+        : tv.brand + ' Smart TV';
     return Press(
       label: 'Choose television, ${tv.name}',
       onTap: () => go(View.devices),
@@ -163,9 +107,9 @@ extension _Controls on _Shell {
                                   Flexible(
                                     child: caps(
                                       c.demo
-                                          ? 'DEMO TELEVISION'
+                                          ? 'DEMO  /  ' + tv.brand.toUpperCase()
                                           : c.active
-                                          ? 'ACTIVE TELEVISION'
+                                          ? 'LIVE  /  ' + tv.brand.toUpperCase()
                                           : 'TELEVISION',
                                       s.a,
                                       size: 10,
@@ -208,7 +152,12 @@ extension _Controls on _Shell {
                                                 ? c.demoInput
                                                 : 'Standby')
                                           : c.active
-                                          ? 'Local connection'
+                                          ? (tv.vizio
+                                                ? (c.readings.power == false
+                                                      ? 'Standby'
+                                                      : c.readings.input ??
+                                                            'SmartCast connected')
+                                                : 'Local connection')
                                           : 'Choose device',
                                       style: type(11, s.sub),
                                       maxLines: 1,
@@ -245,9 +194,9 @@ extension _Controls on _Shell {
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Rocker(c, volume: true),
+            SizedBox(width: 51, child: Rocker(c, volume: true)),
             SizedBox(width: width, child: Dial(c)),
-            Rocker(c, volume: false),
+            SizedBox(width: 51, child: Rocker(c, volume: false)),
           ],
         );
       },
@@ -261,7 +210,7 @@ extension _Controls on _Shell {
           action: 'Touchpad',
           tap: () => go(View.touch),
         ),
-        ring,
+        Chassis(child: ring),
         gap(12),
         if (fav.isNotEmpty)
           LayoutBuilder(
@@ -277,7 +226,10 @@ extension _Controls on _Shell {
                       child: KeyTile(
                         keyGlyph(k),
                         k.label,
-                        () => c.press(k),
+                        c.supports(k) ? () => c.press(k) : null,
+                        active:
+                            k == RemoteKey.mute &&
+                            (c.demo ? c.demoMuted : c.readings.mute == true),
                         compact: true,
                       ),
                     ),
@@ -412,7 +364,10 @@ extension _Controls on _Shell {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         gap(7),
-        hero(),
+        AnimatedSwitcher(
+          duration: s.time(340),
+          child: KeyedSubtree(key: ValueKey(c.shown.id), child: hero()),
+        ),
         if (c.order == 1) launchStrip(),
         navDeck(),
         if (c.order == 0) launchStrip(),
@@ -457,7 +412,12 @@ extension _Controls on _Shell {
     runSpacing: 7,
     children: [
       for (final k in keys)
-        KeyTile(keyGlyph(k), k.label, () => c.press(k), compact: true),
+        KeyTile(
+          keyGlyph(k),
+          k.label,
+          c.supports(k) ? () => c.press(k) : null,
+          compact: true,
+        ),
     ],
   );
   Widget touchPage() => Column(
@@ -469,6 +429,10 @@ extension _Controls on _Shell {
         'Swipe in any direction to move. Tap once to select.',
       ),
       TouchSurface(c),
+      slider('Swipe sensitivity', c.sensitivity, (v) {
+        c.sensitivity = v;
+        c.persist();
+      }),
       gap(),
       keyCloud([RemoteKey.back, RemoteKey.home, RemoteKey.menu]),
     ],
@@ -567,24 +531,43 @@ extension _Controls on _Shell {
         primary: true,
       ),
       gap(14),
-      cluster([
-        for (final k in [
-          RemoteKey.tv,
-          RemoteKey.hdmi,
-          RemoteKey.hdmi1,
-          RemoteKey.hdmi2,
-          RemoteKey.hdmi3,
-          RemoteKey.hdmi4,
+      if (c.shown.vizio)
+        cluster([
+          if (c.inputNames.isEmpty)
+            const LineItem(
+              G.source,
+              'Input list unavailable',
+              'Use the source menu on the TV.',
+            ),
+          for (final name in c.inputNames)
+            LineItem(
+              G.source,
+              c.demo ? name : c.readings.inputs[name] ?? name,
+              (c.demo ? c.demoInput : c.readings.input) == name
+                  ? 'Current input'
+                  : name,
+              tap: () => c.chooseInput(name),
+            ),
         ])
-          LineItem(
-            keyGlyph(k),
-            k.label,
-            c.demo
-                ? (c.demoInput == k.label ? 'Selected in demo' : 'Demo input')
-                : 'Model-dependent shortcut',
-            tap: () => c.press(k),
-          ),
-      ]),
+      else
+        cluster([
+          for (final k in [
+            RemoteKey.tv,
+            RemoteKey.hdmi,
+            RemoteKey.hdmi1,
+            RemoteKey.hdmi2,
+            RemoteKey.hdmi3,
+            RemoteKey.hdmi4,
+          ])
+            LineItem(
+              keyGlyph(k),
+              k.label,
+              c.demo
+                  ? (c.demoInput == k.label ? 'Selected in demo' : 'Demo input')
+                  : 'Model-dependent shortcut',
+              tap: () => c.press(k),
+            ),
+        ]),
     ],
   );
   Widget keyboard() {
@@ -594,16 +577,24 @@ extension _Controls on _Shell {
         title(
           'TEXT ENTRY',
           'Keyboard',
-          c.demo ? 'Preview text entry without sending anything.' : 'Select a text field on the TV. Compatible apps announce when they accept remote typing.',
+          c.demo
+              ? 'Preview text entry without sending anything.'
+              : c.shown.vizio
+              ? 'Focus a search box or other text field on your Vizio TV. SmartCast can send printable ASCII characters.'
+              : 'Select a text field on the TV. Compatible apps announce when they accept remote typing.',
         ),
         cluster([
           LineItem(
             G.keyboard,
-            c.textReady ? 'Text field ready' : 'Waiting for TV keyboard',
+            c.textReady
+                ? (c.shown.vizio ? 'SmartCast keyboard' : 'Text field ready')
+                : 'Waiting for TV keyboard',
             c.demo
                 ? 'Demo text field'
                 : c.textReady
-                ? 'The TV advertised text input.'
+                ? (c.shown.vizio
+                      ? 'The TV controls which field receives the text.'
+                      : 'The TV advertised text input.')
                 : 'Some streaming apps use their own keyboard.',
           ),
         ]),
@@ -705,11 +696,28 @@ extension _Controls on _Shell {
       ),
       hero(),
       gap(18),
-      ActionBar(
-        c.demo ? 'Put TV in standby' : 'Send power key',
-        G.power,
-        c.active ? () => c.press(RemoteKey.power) : null,
-      ),
+      if (c.shown.vizio) ...[
+        textLine(
+          'Quick Start may be needed for network power-on. Eco Mode can put the network interface to sleep. You can change this on the television.',
+        ),
+        gap(),
+        ActionBar(
+          'Power on',
+          G.power,
+          c.active || c.demo ? () => c.smartPower(true) : null,
+        ),
+        gap(),
+        ActionBar(
+          'Power off',
+          G.power,
+          c.active ? () => c.smartPower(false) : null,
+        ),
+      ] else
+        ActionBar(
+          c.demo ? 'Put TV in standby' : 'Send power key',
+          G.power,
+          c.active ? () => c.press(RemoteKey.power) : null,
+        ),
       gap(),
       ActionBar(
         'Wake television',
@@ -738,9 +746,11 @@ extension _Controls on _Shell {
           'STREAMING',
           'App library',
           c.demo
-              ? 'All eleven services are simulated in this preview.'
+              ? '${c.apps.length} simulated services on the ${c.shown.brand} demo television.'
               : c.active
-              ? '$available services confirmed by the television.'
+              ? (c.shown.vizio
+                    ? 'Open an app on the TV, then refresh here to add its verified shortcut.'
+                    : '$available services confirmed by the television.')
               : 'Pair a television to verify which services it has installed.',
         ),
         Row(
@@ -821,49 +831,55 @@ extension _Controls on _Shell {
                                 ? 'Launch ${app.name}'
                                 : '${app.name}, unverified',
                             onTap: enabled ? () => c.launch(app) : null,
-                            child: Glass(
-                              radius: 17,
-                              padding: const EdgeInsets.all(13),
-                              tint: enabled
-                                  ? mix(s.well, Color(app.color), .09)
-                                  : s.well,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: _ServiceMark(
-                                            app,
-                                            enabled: enabled,
+                            child: StreamTile(
+                              accent: Color(app.color),
+                              enabled: enabled,
+                              child: Glass(
+                                radius: 17,
+                                padding: const EdgeInsets.all(13),
+                                tint: enabled
+                                    ? mix(s.well, Color(app.color), .09)
+                                    : s.well,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: _ServiceMark(
+                                              app,
+                                              enabled: enabled,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      if (c.starred.contains(app.shortcutId))
-                                        Glyph(G.star, size: 13, color: s.sub),
-                                    ],
-                                  ),
-                                  gap(17),
-                                  Text(
-                                    app.name,
-                                    style: type(
-                                      15,
-                                      s.text,
-                                      weight: FontWeight.w700,
+                                        if (c.starred.contains(app.shortcutId))
+                                          Glyph(G.star, size: 13, color: s.sub),
+                                      ],
                                     ),
-                                  ),
-                                  gap(4),
-                                  Text(
-                                    c.demo
-                                        ? 'Demo shortcut'
-                                        : enabled
-                                        ? 'Installed'
-                                        : 'Unverified',
-                                    style: type(11, enabled ? s.a : s.sub),
-                                  ),
-                                ],
+                                    gap(17),
+                                    Text(
+                                      app.name,
+                                      style: type(
+                                        15,
+                                        s.text,
+                                        weight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    gap(4),
+                                    Text(
+                                      c.demo
+                                          ? (enabled
+                                                ? 'Demo shortcut'
+                                                : 'Unavailable in demo')
+                                          : enabled
+                                          ? 'Installed'
+                                          : 'Unverified',
+                                      style: type(11, enabled ? s.a : s.sub),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           );

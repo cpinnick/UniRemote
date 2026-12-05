@@ -1,7 +1,7 @@
 name: kriskontroller
-description: A private, local Samsung television remote for iPhone.
+description: A private, local Samsung and Vizio television remote for iPhone.
 publish_to: none
-version: 1.0.1+2
+version: 1.1.0+3
 environment:
   sdk: '^3.14.0'
 dependencies:
@@ -17,6 +17,8 @@ flutter:
   assets:
     - assets/signal.webp
     - assets/kk-monogram.png
+    - licenses/pyvizio-MIT.txt
+    - licenses/vizaio-MIT.txt
     - assets/fonts/DMSans-OFL.txt
     - assets/fonts/BarlowCondensed-OFL.txt
   fonts:

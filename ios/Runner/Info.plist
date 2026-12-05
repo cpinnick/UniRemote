@@ -27,7 +27,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 <string>KrisKontroller finds and controls the television you approve on your home network.</string>
 <key>NSBonjourServices</key>
-<array><string>_samsungmsf._tcp</string><string>_airplay._tcp</string></array>
+<array><string>_samsungmsf._tcp</string><string>_airplay._tcp</string><string>_viziocast._tcp</string></array>
 <key>NSMicrophoneUsageDescription</key>
 <string>Use the microphone only when you start an on-device voice command.</string>
 <key>NSSpeechRecognitionUsageDescription</key>

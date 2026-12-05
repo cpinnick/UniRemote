@@ -2,6 +2,7 @@ part of 'shell.dart';
 
 extension _Devices on _Shell {
   String transport(LinkMode m) => switch (m) {
+    LinkMode.smartcast => 'SmartCast · pinned HTTPS',
     LinkMode.secure => 'Secure WebSocket · 8002',
     LinkMode.plain => 'Local WebSocket · 8001',
     LinkMode.legacy => 'Classic remote · 55000',
@@ -53,16 +54,16 @@ extension _Devices on _Shell {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         title(
-          'LOCAL NETWORK',
+          'SIGNAL RADAR',
           'Find a television',
           c.demo
-              ? 'Preview discovery and TV approval with the simulated television.'
+              ? 'Preview discovery and TV approval with two simulated televisions.'
               : 'Turn the TV on and connect your iPhone to the same home network. Allow Local Network access when prompted.',
         ),
         Glass(
           child: Column(
             children: [
-              Radar(active: c.scanning || opening),
+              Radar(active: c.scanning || opening, contacts: c.found.length),
               caps(
                 opening
                     ? 'IDENTIFYING TELEVISION'
@@ -76,19 +77,69 @@ extension _Devices on _Shell {
             ],
           ),
         ),
+        gap(12),
+        Row(
+          children: [
+            for (final label in ['All Brands', 'Samsung', 'Vizio'])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Press(
+                    label: 'Filter ' + label,
+                    onTap: () => updateView(() => brandFilter = label),
+                    child: AnimatedContainer(
+                      duration: s.time(170),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(
+                        color: brandFilter == label
+                            ? s.a.withValues(alpha: .13)
+                            : s.well,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: brandFilter == label ? s.a : s.line,
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: type(12, brandFilter == label ? s.a : s.sub),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
         SectionHead(
           'Nearby televisions',
           action: 'Scan again',
           tap: c.scanning ? null : () => c.discover(),
         ),
-        if (c.found.isNotEmpty)
+        if (c.found.any(
+          (tv) => brandFilter == 'All Brands' || brandFilter == tv.brand,
+        ))
           cluster([
-            for (final tv in c.found)
-              LineItem(
-                G.tv,
-                tv.name,
-                c.demo ? 'Demo television' : '${tv.model}  ·  ${tv.host}',
-                tap: opening ? null : () => inspectTarget(tv),
+            for (final tv in c.found.where(
+              (v) => brandFilter == 'All Brands' || v.brand == brandFilter,
+            ))
+              TweenAnimationBuilder<double>(
+                key: ValueKey(tv.id),
+                tween: Tween(begin: 0, end: 1),
+                duration: s.time(340),
+                builder: (_, v, child) => Opacity(
+                  opacity: v,
+                  child: Transform.translate(
+                    offset: Offset(0, 9 * (1 - v)),
+                    child: child,
+                  ),
+                ),
+                child: LineItem(
+                  G.tv,
+                  tv.name,
+                  c.demo ? 'Demo television' : '${tv.model}  ·  ${tv.host}',
+                  trailing: brandBadge(tv),
+                  tap: opening ? null : () => inspectTarget(tv),
+                ),
               ),
           ])
         else
@@ -111,6 +162,12 @@ extension _Devices on _Shell {
         ] else ...[
           SectionHead('Manual connection'),
           cluster([
+            LineItem(
+              G.lock,
+              'Vizio SmartCast address',
+              'Automatic HTTPS detection · 7345 / 9000',
+              tap: opening ? null : () => manual(LinkMode.smartcast),
+            ),
             LineItem(
               G.lock,
               'Enter TV address',
@@ -142,6 +199,22 @@ extension _Devices on _Shell {
   Widget pairing() {
     final s = Skin.of(context), target = candidate;
     if (target == null) return textLine('Choose a television to pair.');
+    if (target.tv.vizio)
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          title(
+            c.demo ? 'OFFLINE DEMONSTRATION' : 'LOCAL AUTHORIZATION',
+            'Pair with PIN',
+          ),
+          PinConsole(
+            c,
+            target,
+            () => go(View.remote, tab: true),
+            key: ValueKey(target.tv.id),
+          ),
+        ],
+      );
     final pending = c.session == Session.approving;
     final details = c.demo ? 'Demo television' : target.tv.host;
     final pin = target.pin;
@@ -255,9 +328,17 @@ extension _Devices on _Shell {
         if (mac && value.isNotEmpty && cleanMac(value) == null)
           throw const TvFailure('Enter a valid MAC address.');
         if (mac) {
-          c.demoMac = cleanMac(value);
+          if (tv.vizio) {
+            c.demoVizioMac = cleanMac(value);
+          } else {
+            c.demoMac = cleanMac(value);
+          }
         } else {
-          c.demoName = value;
+          if (tv.vizio) {
+            c.demoVizioName = value;
+          } else {
+            c.demoName = value;
+          }
         }
         c.persist();
       } else {
@@ -269,12 +350,13 @@ extension _Devices on _Shell {
   }
 
   Future<void> openSaved(Television tv) async {
-    if (c.active && (c.demo || c.current?.id == tv.id)) {
+    if (c.active && c.shown.id == tv.id) {
       go(View.remote, tab: true);
       return;
     }
     if (c.demo) {
-      await inspectTarget(tv);
+      if (await c.pair(PairCandidate(tv)) && mounted)
+        go(View.remote, tab: true);
       return;
     }
     if (opening || c.session == Session.approving) return;
@@ -283,7 +365,8 @@ extension _Devices on _Shell {
     try {
       final stored = await c.device.readSecret(tv.id);
       if (!mounted || version != prepVersion) return;
-      if (tv.mode == LinkMode.secure && stored.pin == null) {
+      if (tv.protected &&
+          (stored.pin == null || (tv.vizio && stored.token == null))) {
         updateView(() => opening = false);
         await inspectTarget(tv);
         return;
@@ -292,6 +375,13 @@ extension _Devices on _Shell {
           mounted &&
           version == prepVersion)
         go(View.remote, tab: true);
+      else if (mounted &&
+          version == prepVersion &&
+          tv.vizio &&
+          c.session != Session.online) {
+        updateView(() => opening = false);
+        await inspectTarget(tv);
+      }
     } catch (e) {
       if (mounted && version == prepVersion)
         c.signal(
@@ -301,6 +391,19 @@ extension _Devices on _Shell {
     } finally {
       if (mounted && version == prepVersion) updateView(() => opening = false);
     }
+  }
+
+  Widget brandBadge(Television tv) {
+    final s = Skin.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: s.a.withValues(alpha: .32)),
+        color: s.a.withValues(alpha: .07),
+      ),
+      child: caps(tv.brand.toUpperCase(), s.a, size: 9),
+    );
   }
 
   Widget profile(Television tv) {
@@ -329,13 +432,17 @@ extension _Devices on _Shell {
                       style: type(17, s.text, weight: FontWeight.w700),
                     ),
                     gap(3),
-                    textLine(c.demo ? 'Simulated Samsung TV' : tv.host),
+                    textLine(
+                      c.demo
+                          ? tv.model + ' · Demo'
+                          : (tv.model.isEmpty ? tv.host : tv.model),
+                    ),
                   ],
                 ),
               ),
               KeyTile(
                 G.edit,
-                'Rename television',
+                tv.vizio ? 'Rename Vizio television' : 'Rename television',
                 () => editProfile(tv),
                 compact: true,
                 iconOnly: true,
@@ -343,7 +450,24 @@ extension _Devices on _Shell {
             ],
           ),
           gap(10),
-          textLine(c.demo ? 'Demo profile' : transport(tv.mode)),
+          Row(
+            children: [
+              brandBadge(tv),
+              const SizedBox(width: 8),
+              Expanded(
+                child: textLine(c.demo ? 'Demo profile' : transport(tv.mode)),
+              ),
+              KeyTile(
+                G.star,
+                c.favoriteTvs.contains(tv.id)
+                    ? 'Remove favorite TV'
+                    : 'Favorite TV',
+                () => c.favoriteTv(tv),
+                iconOnly: true,
+                compact: true,
+              ),
+            ],
+          ),
           gap(9),
           Wrap(
             spacing: 7,
@@ -351,9 +475,7 @@ extension _Devices on _Shell {
             children: [
               KeyTile(
                 G.link,
-                c.active && (c.demo || c.current?.id == tv.id)
-                    ? 'Open remote'
-                    : 'Connect',
+                c.active && c.shown.id == tv.id ? 'Open remote' : 'Connect',
                 opening ? null : () => openSaved(tv),
                 compact: true,
               ),
@@ -376,8 +498,12 @@ extension _Devices on _Shell {
                   'Forget',
                 )) {
                   if (c.demo) {
-                    c.demoSaved = false;
-                    c.demoPower = false;
+                    if (tv.vizio) {
+                      c.demoVizioSaved = false;
+                    } else {
+                      c.demoSaved = false;
+                    }
+                    if (c.shown.id == tv.id) c.demoPower = false;
                     c.persist();
                   } else {
                     await c.forget(tv);
@@ -392,7 +518,12 @@ extension _Devices on _Shell {
   }
 
   Widget devices() {
-    final list = c.demo ? (c.demoSaved ? [c.shown] : <Television>[]) : c.saved;
+    final list = [...(c.demo ? c.demoTvs : c.saved)]
+      ..sort(
+        (a, b) =>
+            (c.favoriteTvs.contains(b.id) ? 1 : 0) -
+            (c.favoriteTvs.contains(a.id) ? 1 : 0),
+      );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -400,8 +531,8 @@ extension _Devices on _Shell {
           'CONNECTIONS',
           'Televisions',
           c.demo
-              ? 'Manage the simulated TV or switch to your home network.'
-              : 'Select a saved television or pair another nearby Samsung TV.',
+              ? 'Manage the simulated televisions or switch to your home network.'
+              : 'Select a saved television or pair a nearby Samsung or Vizio TV.',
         ),
         ActionBar(
           c.demo ? 'Run demo discovery' : 'Find a television',
@@ -472,6 +603,17 @@ extension _Devices on _Shell {
                 : 'No local interface detected',
           ),
           LineItem(G.link, 'Remote session', state),
+          LineItem(
+            G.tv,
+            'Manufacturer',
+            c.demo || c.current != null ? tv.brand : 'Choose a television',
+          ),
+          if (tv.vizio)
+            LineItem(
+              G.lock,
+              'SmartCast endpoint',
+              c.demo ? 'Simulated HTTPS' : tv.port.toString() + ' · pinned TLS',
+            ),
           LineItem(G.tv, 'Model', tv.model.isEmpty ? 'Not reported' : tv.model),
           LineItem(
             G.info,
@@ -493,14 +635,16 @@ extension _Devices on _Shell {
             G.keyboard,
             'Text input',
             c.textReady
-                ? 'TV text field available'
+                ? (tv.vizio
+                      ? 'ASCII key entry · focus a field on the TV'
+                      : 'TV text field available')
                 : 'Waiting for a compatible TV text field',
           ),
           LineItem(
             G.apps,
             'Streaming services',
             c.demo
-                ? '11 simulated'
+                ? '${c.apps.length} simulated'
                 : '${c.installed.length} app records reported',
           ),
           LineItem(
@@ -519,6 +663,8 @@ extension _Devices on _Shell {
                 ? 'Simulated'
                 : c.current?.mode == LinkMode.legacy
                 ? 'Classic acknowledgement'
+                : tv.vizio
+                ? 'SmartCast acknowledgement and reported state'
                 : 'WebSocket keys do not report the final TV state',
           ),
         ]),
@@ -539,7 +685,7 @@ extension _Devices on _Shell {
             );
             return;
           }
-          if (c.current!.mode == LinkMode.secure) {
+          if (c.current!.protected) {
             try {
               final target = await c.prepare(c.current!);
               final cred = await c.device.readSecret(target.tv.id);
@@ -569,7 +715,7 @@ extension _Devices on _Shell {
         }),
         gap(),
         textLine(
-          'If pairing stalls, turn on the TV, allow Local Network in iPhone Settings and review the TV’s Device Connection Manager.',
+          'If pairing stalls, turn on the TV, allow Local Network in iPhone Settings and check the television’s pairing prompt.',
         ),
       ],
     );

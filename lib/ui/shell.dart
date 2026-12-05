@@ -9,6 +9,10 @@ import '../app/controller.dart';
 import '../branding.dart';
 import '../engine/types.dart';
 import 'style.dart';
+import 'chassis.dart';
+import 'stream_tile.dart';
+import 'ignition.dart';
+import 'pair_console.dart';
 import 'instruments.dart';
 import 'sequence_editor.dart';
 part 'dashboard.dart';
@@ -47,13 +51,23 @@ class _Shell extends State<RemoteShell> {
   void updateView(VoidCallback update) => setState(update);
   RemoteController get c => widget.controller;
   View view = View.start;
+  bool projecting = true;
+  int filmNumber = 0, seenResume = 0;
+  String brandFilter = 'All Brands';
+  void replayFilm() {
+    setState(() {
+      projecting = true;
+      filmNumber++;
+    });
+  }
+
   final history = <View>[];
   PairCandidate? candidate;
   bool opening = false, expanded = false, editApps = false, demoPairOk = false;
   String pairMessage = '';
   int prepVersion = 0;
   int appLimit = 24;
-  Timer? startup, noticeTimer;
+  Timer? noticeTimer;
   String feedback = '';
   int lastNoticeId = -1;
   bool feedbackError = false;
@@ -70,14 +84,16 @@ class _Shell extends State<RemoteShell> {
   }
 
   void _start() {
-    startup ??= Timer(Skin.of(context).time(940), () {
-      if (mounted && view == View.start)
-        setState(() => view = c.onboarded ? View.remote : View.welcome);
-    });
+    view = c.onboarded ? View.remote : View.welcome;
   }
 
   void changed() {
     if (!mounted) return;
+    if (c.resumeSequence != seenResume) {
+      seenResume = c.resumeSequence;
+      projecting = true;
+      filmNumber++;
+    }
     if (c.hydrated && view == View.start) _start();
     if (c.notice.isNotEmpty && c.noticeId != lastNoticeId) {
       lastNoticeId = c.noticeId;
@@ -96,6 +112,7 @@ class _Shell extends State<RemoteShell> {
 
   void go(View next, {bool tab = false}) {
     if (view == next) return;
+    if (view == View.pair) unawaited(c.cancelPin());
     if (view == View.pair && c.session == Session.approving)
       unawaited(c.disconnect());
     setState(() {
@@ -114,6 +131,7 @@ class _Shell extends State<RemoteShell> {
   }
 
   void back() {
+    if (view == View.pair) unawaited(c.cancelPin());
     if (view == View.pair && c.session == Session.approving)
       unawaited(c.disconnect());
     setState(() {
@@ -128,7 +146,6 @@ class _Shell extends State<RemoteShell> {
 
   @override
   void dispose() {
-    startup?.cancel();
     noticeTimer?.cancel();
     c.removeListener(changed);
     super.dispose();
@@ -400,7 +417,7 @@ class _Shell extends State<RemoteShell> {
   }
 
   Widget get page => switch (view) {
-    View.start => splash(),
+    View.start => const SizedBox.expand(),
     View.welcome => welcome(),
     View.remote => dashboard(),
     View.touch => touchPage(),
@@ -432,114 +449,132 @@ class _Shell extends State<RemoteShell> {
         backgroundColor: s.bg,
         child: Stack(
           children: [
-            const Positioned.fill(child: Ambient()),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 550),
-                child: Stack(
-                  children: [
-                    Column(
+            if (!projecting) const Positioned.fill(child: Ambient()),
+            ExcludeSemantics(
+              excluding: projecting,
+              child: TickerMode(
+                enabled: !projecting,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 550),
+                    child: Stack(
                       children: [
-                        if (view != View.start)
-                          SafeArea(bottom: false, child: toolbar()),
-                        Expanded(
-                          child: ClipRect(
-                            child: AnimatedSwitcher(
-                              layoutBuilder: (current, previous) => Stack(
-                                fit: StackFit.expand,
-                                alignment: Alignment.topCenter,
-                                children: [...previous, ?current],
+                        Column(
+                          children: [
+                            if (view != View.start)
+                              SafeArea(bottom: false, child: toolbar()),
+                            Expanded(
+                              child: ClipRect(
+                                child: AnimatedSwitcher(
+                                  layoutBuilder: (current, previous) => Stack(
+                                    fit: StackFit.expand,
+                                    alignment: Alignment.topCenter,
+                                    children: [...previous, ?current],
+                                  ),
+                                  duration: s.time(235),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  transitionBuilder: (child, animation) =>
+                                      SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(.035, 0),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: FadeTransition(
+                                          opacity: animation,
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: view == View.start
+                                      ? KeyedSubtree(
+                                          key: ValueKey(view),
+                                          child: page,
+                                        )
+                                      : SingleChildScrollView(
+                                          key: ValueKey(view),
+                                          padding: EdgeInsets.fromLTRB(
+                                            19,
+                                            0,
+                                            19,
+                                            special ? 36 : 22,
+                                          ),
+                                          child: SafeArea(
+                                            top: false,
+                                            bottom: special,
+                                            child: page,
+                                          ),
+                                        ),
+                                ),
                               ),
-                              duration: s.time(235),
-                              switchInCurve: Curves.easeOutCubic,
-                              transitionBuilder: (child, animation) =>
-                                  SlideTransition(
-                                    position: Tween<Offset>(
-                                      begin: const Offset(.035, 0),
-                                      end: Offset.zero,
-                                    ).animate(animation),
-                                    child: FadeTransition(
-                                      opacity: animation,
-                                      child: child,
+                            ),
+                            if (c.onboarded && !special) navigation(),
+                          ],
+                        ),
+                        if (feedback.isNotEmpty && !special)
+                          Positioned(
+                            left: 15,
+                            right: 15,
+                            bottom:
+                                (c.onboarded ? 64 : 10) +
+                                MediaQuery.paddingOf(context).bottom,
+                            child: IgnorePointer(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: AnimatedSwitcher(
+                                  duration: s.time(180),
+                                  child: Glass(
+                                    key: ValueKey(feedback),
+                                    radius: 13,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    tint: s.well,
+                                    border: feedbackError
+                                        ? const Color(0xff9d6265)
+                                        : s.line,
+                                    child: Row(
+                                      children: [
+                                        Glyph(
+                                          feedbackError ? G.alert : G.wave,
+                                          size: 16,
+                                          color: feedbackError
+                                              ? const Color(0xffed9897)
+                                              : s.a,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            feedback,
+                                            style: type(12, s.text),
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                              child: view == View.start
-                                  ? KeyedSubtree(
-                                      key: ValueKey(view),
-                                      child: page,
-                                    )
-                                  : SingleChildScrollView(
-                                      key: ValueKey(view),
-                                      padding: EdgeInsets.fromLTRB(
-                                        19,
-                                        0,
-                                        19,
-                                        special ? 36 : 22,
-                                      ),
-                                      child: SafeArea(
-                                        top: false,
-                                        bottom: special,
-                                        child: page,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        if (c.onboarded && !special) navigation(),
-                      ],
-                    ),
-                    if (feedback.isNotEmpty && !special)
-                      Positioned(
-                        left: 15,
-                        right: 15,
-                        bottom:
-                            (c.onboarded ? 64 : 10) +
-                            MediaQuery.paddingOf(context).bottom,
-                        child: IgnorePointer(
-                          child: Semantics(
-                            liveRegion: true,
-                            child: AnimatedSwitcher(
-                              duration: s.time(180),
-                              child: Glass(
-                                key: ValueKey(feedback),
-                                radius: 13,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 9,
-                                ),
-                                tint: s.well,
-                                border: feedbackError
-                                    ? const Color(0xff9d6265)
-                                    : s.line,
-                                child: Row(
-                                  children: [
-                                    Glyph(
-                                      feedbackError ? G.alert : G.wave,
-                                      size: 16,
-                                      color: feedbackError
-                                          ? const Color(0xffed9897)
-                                          : s.a,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        feedback,
-                                        style: type(12, s.text),
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
+            if (projecting)
+              Positioned.fill(
+                child: BlockSemantics(
+                  child: Ignition(
+                    key: ValueKey(filmNumber),
+                    controller: c,
+                    onDone: () {
+                      if (mounted) setState(() => projecting = false);
+                    },
+                  ),
+                ),
+              ),
           ],
         ),
       ),

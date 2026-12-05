@@ -139,7 +139,7 @@ private final class TelevisionBrowser: NSObject, NetServiceBrowserDelegate, NetS
   private var errors = 0
   init(_ completion: @escaping FlutterResult) { self.completion = completion }
   func start() {
-    for type in ["_samsungmsf._tcp.", "_airplay._tcp."] {
+    for type in ["_samsungmsf._tcp.", "_airplay._tcp.", "_viziocast._tcp."] {
       let browser = NetServiceBrowser()
       browsers.append(browser)
       browser.delegate = self
@@ -167,7 +167,9 @@ private final class TelevisionBrowser: NSObject, NetServiceBrowserDelegate, NetS
       let length = socklen_t(buffer.count)
       if inet_ntop(AF_INET, &ip, &buffer, length) != nil {
         let host = String(cString: buffer)
-        if service.type.lowercased().contains("_samsungmsf.") {
+        if service.type.lowercased().contains("_viziocast.") {
+          addresses[host] = "vizio:" + String(service.name.prefix(100))
+        } else if service.type.lowercased().contains("_samsungmsf.") {
           addresses[host] = String(service.name.prefix(100))
         } else if addresses[host] == nil {
           addresses[host] = ""
