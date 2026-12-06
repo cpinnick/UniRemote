@@ -21,6 +21,21 @@ Run **Actions → Build KrisKontroller for iPhone → Run workflow** in a public
 
 To preview the interface on Windows, build the web target using the commands below, double-click **Preview.cmd**, and choose **Try offline demo**. **Devices → Run demo discovery** simulates the TV approval prompt.
 
+## Use a soundbar or home theater
+
+Open **Audio** to control the selected soundbar. **Devices → Find devices** searches for local SmartCast audio menus. You can also enter a private IP address and review the soundbar certificate. Supported bars use pinned HTTPS on port 9000 or 7345 without a TV PIN. The app combines device-reported audio values and limits, checks setting writes by reading them back, and leaves inconsistent ranges read-only. Surround levels belong to the parent soundbar. The speaker illustration depicts the layout and control activity.
+
+**Home Theater → Add room** links a saved TV and an optional Wi-Fi soundbar. For an ARC or eARC system already configured for system audio, choose **HDMI-CEC via TV**. KrisKontroller sends one TV volume command. The TV determines where it goes. **New scene** saves the inputs, power actions and audio profile you select. Tap a scene to run it and review each result.
+
+| Example system | Integration scope |
+| --- | --- |
+| SmartCast SB36512-F6, SB46514-F6 and Elevate P514a-H6 | Direct controls depend on the audio menu and certificate returned by that individual unit. |
+| V-Series V51-H6, M-Series M512a-H6 and All-in-One V21d-J8 | Use the TV volume route with compatible HDMI-CEC equipment. Family name, channel count and Bluetooth audio support alone do not establish Wi-Fi remote capability. |
+| Elevate SE SL512X-0806 and other BLE advertisements | iPhone can discover Vizio advertisements, connect and inspect GATT services. The current iOS driver has no authenticated command profile. |
+| Offline demo | Simulated 5.1.2 array, inputs, formats, profiles, rooms and scenes. No device traffic. |
+
+Reference implementations and model guides: [pyvizio](https://github.com/raman325/pyvizio), [vizaio](https://github.com/raman325/vizaio), [SmartCast API](https://github.com/exiva/Vizio_SmartCast_API), [Home Assistant](https://www.home-assistant.io/integrations/vizio/), [Elevate manual](https://cdn.vizio.com/misc/KBImages/models/p514ah6/2021_P514a-H6_UM-ENG.pdf), [V21d guide](https://cdn.vizio.com/user-manual/PDF/2021/Audio/V21d-J8_UM-ENG-ada.pdf), [Elevate SE Bluetooth implementation](https://github.com/daniel5151/vizio-elevate-ctl).
+
 ## Use your television
 
 - **Vizio SmartCast** uses local HTTPS on 7345 or 9000. Choose the discovered television or enter its address. Review the certificate, request a PIN, then enter the four digits shown on the television. Quick Start may be needed for power-on. You can change that setting on the television.

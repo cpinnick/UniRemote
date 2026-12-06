@@ -25,9 +25,12 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSLocalNetworkUsageDescription</key>
-<string>KrisKontroller finds and controls the television you approve on your home network.</string>
-<key>NSBonjourServices</key>
-<array><string>_samsungmsf._tcp</string><string>_airplay._tcp</string><string>_viziocast._tcp</string></array>
+<string>KrisKontroller finds and controls the televisions and soundbars you approve on your home network.</string>
+<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Find nearby Vizio soundbars and inspect their Bluetooth services when you choose Bluetooth discovery.</string>
+	<key>NSBonjourServices</key>
+<array><string>_samsungmsf._tcp</string><string>_airplay._tcp</string><string>_viziocast._tcp</string>
+		<string>_googlecast._tcp</string></array>
 <key>NSMicrophoneUsageDescription</key>
 <string>Use the microphone only when you start an on-device voice command.</string>
 <key>NSSpeechRecognitionUsageDescription</key>

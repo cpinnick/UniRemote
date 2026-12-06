@@ -51,6 +51,26 @@ for shot in onboarding remote discovery vizio-pairing apps; do
   echo captured > "$gallery_dir/kk-gallery-$shot-ok"
 done
 
+wait_file "$gallery_dir/kk-gallery-audio-center"
+xcrun simctl io "$device" screenshot "$out/audio-center.png"
+echo ready > "$gallery_dir/kk-gallery-audio-center-ok"
+wait_file "$gallery_dir/kk-gallery-audio-record"
+xcrun simctl io "$device" recordVideo --codec=h264 "$RUNNER_TEMP/kk-audio.mov" >"$RUNNER_TEMP/kk-audio-recorder.log" 2>&1 &
+audio_recorder=$!
+for ((i=0;i<70;i++)); do
+  if grep -iq 'recording started' "$RUNNER_TEMP/kk-audio-recorder.log"; then break; fi
+  sleep .05
+done
+kill -0 "$audio_recorder"
+echo ready > "$gallery_dir/kk-gallery-audio-record-ok"
+wait_file "$gallery_dir/kk-gallery-home-theater"
+xcrun simctl io "$device" screenshot "$out/home-theater.png"
+echo ready > "$gallery_dir/kk-gallery-home-theater-ok"
+wait_file "$gallery_dir/kk-gallery-audio-end"
+kill -INT "$audio_recorder"
+wait "$audio_recorder" || test -s "$RUNNER_TEMP/kk-audio.mov"
+echo ready > "$gallery_dir/kk-gallery-audio-end-ok"
+
 wait_file "$gallery_dir/kk-gallery-record"
 xcrun simctl io "$device" recordVideo --codec=h264 "$RUNNER_TEMP/kk-startup.mov" >"$RUNNER_TEMP/kk-recorder.log" 2>&1 &
 recorder=$!
@@ -70,16 +90,19 @@ wait_file "$gallery_dir/kk-gallery-complete"
 if ! command -v ffmpeg >/dev/null; then HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg; fi
 # Keep the entire actual replay including its transition. Drop any lead-in from
 # setting up the recorder on the settings page.
+ffmpeg -nostdin -hide_banner -loglevel error -y -i "$RUNNER_TEMP/kk-audio.mov" -map 0:v:0 -an -map_metadata -1 -vf 'scale=600:-2:flags=lanczos,fps=30' -c:v libx264 -crf 19 -pix_fmt yuv420p -movflags +faststart "$out/audio-demo.mp4"
+ffmpeg -nostdin -hide_banner -loglevel error -xerror -i "$out/audio-demo.mp4" -f null -
 duration="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RUNNER_TEMP/kk-startup.mov")"
 start="$(python3 -c 'import sys;print(max(0,float(sys.argv[1])-3.65))' "$duration")"
 ffmpeg -nostdin -hide_banner -loglevel error -y -ss "$start" -i "$RUNNER_TEMP/kk-startup.mov" -map 0:v:0 -an -map_metadata -1 -vf 'scale=600:-2:flags=lanczos,fps=30' -c:v libx264 -crf 19 -preset fast -pix_fmt yuv420p -movflags +faststart "$out/startup.mp4"
 ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,duration -of json "$out/startup.mp4"
 ffmpeg -nostdin -hide_banner -loglevel error -xerror -i "$out/startup.mp4" -f null -
+ffprobe -v error -show_entries stream=codec_name,width,height,duration,avg_frame_rate -of json "$out/audio-demo.mp4"
 python3 - "$out" <<'PY'
 from pathlib import Path
 import sys, hashlib, struct
 images=list(Path(sys.argv[1]).glob('*.png'))
-assert len(images)>=6 and len({hashlib.sha256(p.read_bytes()).digest() for p in images})==len(images)
+assert len(images)>=8 and len({hashlib.sha256(p.read_bytes()).digest() for p in images})==len(images)
 for p in images:
     w,h=struct.unpack('>II',p.read_bytes()[16:24])
     assert w>=640 and h>w and p.stat().st_size>30000, p.name

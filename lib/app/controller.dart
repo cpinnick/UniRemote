@@ -4,8 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/types.dart';
+import '../audio/network.dart';
+import '../audio/protocol.dart';
+import '../audio/library.dart';
 import '../engine/vizio_keys.dart';
 import '../platform/device.dart';
+
+part 'theater.dart';
 
 enum Session { idle, approving, online, recovering }
 
@@ -39,6 +44,22 @@ class RemoteController extends ChangeNotifier {
     device.onNetwork = _networkChange;
   }
   final TvProvider provider;
+  final audioNetwork = makeAudioNetwork();
+  final liveAudioLibrary = AudioLibrary(), demoAudioLibrary = AudioLibrary();
+  final simulation = DemoAudio();
+  AudioDevice? _audioDevice;
+  int _audioEpoch = 0, _audioRevision = 0;
+  Timer? _audioTimer;
+  void _audioChanged() {
+    if (!_closed) notifyListeners();
+  }
+
+  Map<String, AudioSetting> audioValues = {};
+  final nearbyBars = <String, PairCandidate>{};
+  final bluetoothBars = <String, String>{};
+  String audioStatus = 'Offline', audioHighlight = '', bleStatus = '';
+  List<String> audioLog = [];
+  bool audioBusy = false, sceneBusy = false;
   final DeviceBridge device;
   late final StreamSubscription<TvEvent> _events;
   bool hydrated = false,
@@ -315,6 +336,9 @@ class RemoteController extends ChangeNotifier {
         }
       }
       current = saved.where((v) => v.id == lastProfile).firstOrNull;
+      if (m['audio'] is Map) liveAudioLibrary.restore(m['audio']);
+      if (m['demoAudio'] is Map) demoAudioLibrary.restore(m['demoAudio']);
+      if (demo) demoAudio();
     } catch (_) {
       notice = 'Preferences could not be read.';
       isError = true;
@@ -324,6 +348,7 @@ class RemoteController extends ChangeNotifier {
     notifyListeners();
     if (onboarded && !demo && device.native) {
       await _checkNetwork();
+      if (autoConnect && lan) unawaited(reconnectBar());
       if (autoConnect && _mayRecover) unawaited(reconnect());
     }
   }
@@ -336,6 +361,8 @@ class RemoteController extends ChangeNotifier {
     if (_closed) return;
     notifyListeners();
     final snapshot = {
+      'audio': liveAudioLibrary.toJson(),
+      'demoAudio': demoAudioLibrary.toJson(),
       'sequences': {
         for (final entry in sequences.entries)
           entry.key: entry.value.map((k) => k.name).toList(),
@@ -382,7 +409,9 @@ class RemoteController extends ChangeNotifier {
     _userDisconnected = false;
     await provider.disconnect();
     if (_closed) return;
+    resetAudio();
     demo = value;
+    if (demo) demoAudio();
     onboarded = true;
     session = Session.idle;
     readings = const TvReadings();
@@ -405,6 +434,7 @@ class RemoteController extends ChangeNotifier {
   Future<void> checkNetwork() => _checkNetwork();
   void setAutomatic(bool value) {
     autoConnect = value;
+    if (value && !demo && lan && !barReady) unawaited(reconnectBar());
     if (!value) {
       _retryTimer?.cancel();
       if (session == Session.recovering) session = Session.idle;
@@ -427,6 +457,7 @@ class RemoteController extends ChangeNotifier {
   Future<void> discover() async {
     final run = ++_scan;
     found.clear();
+    nearbyBars.clear();
     scanning = true;
     notifyListeners();
     try {
@@ -466,6 +497,17 @@ class RemoteController extends ChangeNotifier {
       for (final host in hints.keys.where(isLocalHost).take(32)) {
         if (run != _scan) return;
         final hint = hints[host]!;
+        if (hint.startsWith('vizio:') || hint.startsWith('cast:')) {
+          try {
+            final peer = await audioNetwork.probe(host);
+            if (run != _scan) return;
+            nearbyBars[host] = peer;
+            notifyListeners();
+            continue;
+          } on TvFailure {
+            if (hint.startsWith('cast:')) continue;
+          }
+        }
         Television? tv;
         if (hint.startsWith('vizio:')) {
           try {
@@ -635,7 +677,10 @@ class RemoteController extends ChangeNotifier {
   void _networkChange(bool online) {
     if (_closed || demo) return;
     lan = online;
+    if (online && autoConnect && !_paused && !barReady)
+      unawaited(reconnectBar());
     if (!online) {
+      resetAudio();
       _session++;
       _retryTimer?.cancel();
       unawaited(provider.disconnect());
@@ -660,6 +705,7 @@ class RemoteController extends ChangeNotifier {
       unawaited(device.stopVoice());
       _retryTimer?.cancel();
       if (!demo) {
+        resetAudio();
         _session++;
         unawaited(provider.disconnect());
         session = Session.idle;
@@ -675,6 +721,7 @@ class RemoteController extends ChangeNotifier {
 
   Future<void> _resume() async {
     await _checkNetwork();
+    if (autoConnect && lan) unawaited(reconnectBar());
     if (autoConnect && _mayRecover) {
       _retry = 0;
       await reconnect();
@@ -788,6 +835,25 @@ class RemoteController extends ChangeNotifier {
 
   Future<bool> press(RemoteKey k, [KeyAction action = KeyAction.click]) async {
     if (action != KeyAction.release) feedback();
+    if (directVolume &&
+        [
+          RemoteKey.volumeUp,
+          RemoteKey.volumeDown,
+          RemoteKey.mute,
+        ].contains(k)) {
+      if (action == KeyAction.release) return true;
+      if (activeRoom?.bar != bar?.host || !barReady) {
+        signal('Linked soundbar is offline.', error: true);
+        return false;
+      }
+      return audioKey(
+        k == RemoteKey.volumeUp
+            ? AudioKey.louder
+            : k == RemoteKey.volumeDown
+            ? AudioKey.quieter
+            : AudioKey.toggleMute,
+      );
+    }
     try {
       if (!active)
         throw TvFailure(
@@ -993,6 +1059,7 @@ class RemoteController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    resetAudio();
     _session++;
     _scan++;
     _appRun++;

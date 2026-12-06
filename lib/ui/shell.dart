@@ -6,6 +6,10 @@ import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/services.dart';
 
 import '../app/controller.dart';
+import '../audio/library.dart';
+import '../audio/protocol.dart';
+import '../platform/device.dart';
+import 'soundstage.dart';
 import '../branding.dart';
 import '../engine/types.dart';
 import 'style.dart';
@@ -15,6 +19,8 @@ import 'ignition.dart';
 import 'pair_console.dart';
 import 'instruments.dart';
 import 'sequence_editor.dart';
+part 'audio_center.dart';
+part 'theater_page.dart';
 part 'dashboard.dart';
 part 'devices.dart';
 part 'studio.dart';
@@ -38,6 +44,8 @@ enum View {
   keyboard,
   voice,
   power,
+  audio,
+  theater,
 }
 
 class RemoteShell extends StatefulWidget {
@@ -53,7 +61,8 @@ class _Shell extends State<RemoteShell> {
   View view = View.start;
   bool projecting = true;
   int filmNumber = 0, seenResume = 0;
-  String brandFilter = 'All Brands';
+  String brandFilter = 'All Devices';
+  bool audioExpanded = false;
   void replayFilm() {
     setState(() {
       projecting = true;
@@ -351,6 +360,7 @@ class _Shell extends State<RemoteShell> {
     const destinations = [
       (View.remote, G.remote, 'Remote'),
       (View.apps, G.apps, 'Apps'),
+      (View.audio, G.wave, 'Audio'),
       (View.devices, G.tv, 'Devices'),
       (View.studio, G.sliders, 'Studio'),
     ];
@@ -377,7 +387,7 @@ class _Shell extends State<RemoteShell> {
                       child: AnimatedContainer(
                         duration: s.time(190),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
+                          horizontal: 6,
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
@@ -435,6 +445,8 @@ class _Shell extends State<RemoteShell> {
     View.keyboard => keyboard(),
     View.voice => voice(),
     View.power => power(),
+    View.audio => audioCenter(),
+    View.theater => theater(),
   };
   @override
   Widget build(BuildContext context) {

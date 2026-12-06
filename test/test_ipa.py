@@ -17,9 +17,9 @@ def fixture(platform=2, execute=True, art=True, identifier='app.uniremote.contro
     with zipfile.ZipFile(dest, 'w') as out:
         prefix = 'Payload/Runner.app/'
         info = {'CFBundleSupportedPlatforms':['iPhoneOS'], 'CFBundleDisplayName':'KrisKontroller',
-                'CFBundleIdentifier':identifier,'CFBundleShortVersionString':'1.1.0','CFBundleVersion':'3',
+                'CFBundleIdentifier':identifier,'CFBundleShortVersionString':'1.2.0','CFBundleVersion':'4',
                 'CFBundlePackageType':'APPL','UIDeviceFamily':[1],'NSLocalNetworkUsageDescription':'Fixture',
-                'NSBonjourServices':['_samsungmsf._tcp','_airplay._tcp','_viziocast._tcp'],'CFBundleExecutable':'Runner'}
+                'NSBonjourServices':['_samsungmsf._tcp','_airplay._tcp','_viziocast._tcp','_googlecast._tcp'],'CFBundleExecutable':'Runner'}
         out.writestr(prefix+'Info.plist', plistlib.dumps(info,fmt=plistlib.FMT_BINARY))
         for name,kind in [('Runner',2),('Frameworks/App.framework/App',6),('Frameworks/Flutter.framework/Flutter',6)]:
             entry = zipfile.ZipInfo(prefix+name)

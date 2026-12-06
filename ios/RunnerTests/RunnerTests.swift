@@ -1,4 +1,6 @@
 import Foundation
+import CoreBluetooth
+import Flutter
 import Security
 import XCTest
 @testable import Runner
@@ -32,6 +34,22 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(try PairingVault.read(other), "separate fixture")
   }
 
+  func testBluetoothPermissionAndConnectionLifecycle() {
+    XCTAssertNil(AudioBluetooth.unavailableReason(.poweredOn))
+    XCTAssertNotNil(AudioBluetooth.unavailableReason(.unauthorized))
+    XCTAssertNotNil(AudioBluetooth.unavailableReason(.poweredOff))
+    XCTAssertNotNil(AudioBluetooth.unavailableReason(.unsupported))
+    let probe = AudioBluetooth()
+    var replies = 0
+    probe.inspect("unknown peripheral") { result in
+      XCTAssertTrue(result is FlutterError)
+      replies += 1
+    }
+    probe.stop()
+    probe.stop()
+    XCTAssertEqual(replies, 1)
+  }
+
   func testHostAppDeclaresOnlySpecificBonjourServices() {
     let info = Bundle.main.infoDictionary ?? [:]
     XCTAssertEqual(info["CFBundleDisplayName"] as? String, "KrisKontroller")
@@ -39,7 +57,8 @@ final class RunnerTests: XCTestCase {
     var services = Set(info["NSBonjourServices"] as? [String] ?? [])
     // Flutter adds its debugger service to the simulator's Debug host.
     services.remove("_dartVmService._tcp")
-    XCTAssertEqual(services, Set(["_samsungmsf._tcp", "_airplay._tcp", "_viziocast._tcp"]))
+    XCTAssertEqual(services, Set(["_samsungmsf._tcp", "_airplay._tcp", "_viziocast._tcp", "_googlecast._tcp"]))
+    XCTAssertNotNil(info["NSBluetoothAlwaysUsageDescription"])
     let transport = info["NSAppTransportSecurity"] as? [String: Any]
     XCTAssertNotEqual(transport?["NSAllowsArbitraryLoads"] as? Bool, true)
   }

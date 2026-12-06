@@ -6,6 +6,8 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 import '../branding.dart';
+import '../audio/network.dart' show AudioNetwork;
+import '../audio/protocol.dart';
 import 'types.dart';
 import 'vizio_keys.dart';
 
@@ -691,4 +693,91 @@ class VizioProvider implements TvProvider, SmartCastControl {
     _unsupported.clear();
     await cancelPin();
   }
+}
+
+AudioNetwork makeAudioNetwork() => VizioAudioNetwork();
+
+class VizioAudioNetwork implements AudioNetwork {
+  VizioAudioNetwork({VizioProvider? transport})
+    : transport = transport ?? VizioProvider(ports: const [9000, 7345]);
+  final VizioProvider transport;
+  @override
+  Future<PairCandidate> probe(String host, {String? pin}) async {
+    transport._validate(host);
+    TvFailure? failure;
+    for (final port in transport.ports) {
+      try {
+        final leaf = await transport._observe(host, port);
+        if (pin != null && leaf != pin) {
+          failure = const TvFailure(
+            'Saved soundbar certificate changed. Verify the device before trusting it again.',
+          );
+          continue;
+        }
+        final peer = PairCandidate(
+          Television(host: host, port: port, mode: LinkMode.smartcast),
+          pin: leaf,
+        );
+        final info = VizioProvider._first(
+          await transport._request(peer, VizioProvider.infoPath),
+        )['VALUE'];
+        if (info is! Map) continue;
+        final sys = info['SYSTEM_INFO'];
+        final model = VizioProvider._str(
+          (sys is Map ? sys['MODEL_NAME'] : null) ?? info['MODEL_NAME'],
+        );
+        final name = VizioProvider._str(info['NAME']);
+        if (model.toUpperCase().startsWith('SP') ||
+            name.toLowerCase().contains('crave'))
+          continue;
+        final settings = await transport._request(peer, '$audioRoot/audio');
+        if (!audioItems(settings)
+            .any((m) => m['CNAME'] is String && m['VALUE'] != null))
+          continue;
+        return PairCandidate(
+          Television(
+            host: host,
+            port: port,
+            mode: LinkMode.smartcast,
+            model: model,
+            name: name.isEmpty ? 'Vizio soundbar' : name,
+          ),
+          pin: leaf,
+        );
+      } on _ApiFailure catch (e) {
+        if (e.auth)
+          failure = const TvFailure(
+            'This endpoint requires authorization. Use TV pairing for a television. This audio driver supports token-free SmartCast bars.',
+          );
+      } on Exception {
+        continue;
+      }
+    }
+    throw failure ??
+        const TvFailure(
+          'No SmartCast soundbar audio menu answered on ports 9000 or 7345.',
+          retryable: true,
+        );
+  }
+
+  @override
+  AudioDevice open(PairCandidate target, {bool Function()? current}) =>
+      SmartCastAudio((path, {body}) async {
+        try {
+          if (current?.call() == false)
+            throw const TvFailure('Audio device selection changed.');
+          return await transport._request(target, path, body: body);
+        } on _ApiFailure catch (e) {
+          if (body == null &&
+              [
+                'URI_NOT_FOUND',
+                '404',
+                'ITEM_NOT_FOUND',
+                'NOT_FOUND',
+                'INVALID_PARAMETER',
+              ].contains(e.result))
+            throw UnsupportedError('Menu unavailable');
+          rethrow;
+        }
+      });
 }

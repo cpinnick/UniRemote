@@ -617,7 +617,12 @@ class Rocker extends StatelessWidget {
           child: AnimatedSwitcher(
             duration: s.time(160),
             child: caps(
-              volume
+              volume && ctrl.directVolume
+                  ? 'BAR  ' +
+                        (ctrl.audioValues['volume']?.value.toString() ?? '—')
+                  : volume && ctrl.activeRoom?.route.name == 'cec'
+                  ? 'TV · CEC'
+                  : volume
                   ? ((ctrl.demo ? ctrl.demoMuted : ctrl.readings.mute) == true
                         ? 'MUTED'
                         : (ctrl.demo || ctrl.readings.volume != null)
@@ -637,7 +642,9 @@ class Rocker extends StatelessWidget {
             child: Center(
               child: AnimatedContainer(
                 duration: s.time(220),
-                width: ctrl.demo
+                width: ctrl.directVolume || ctrl.activeRoom?.route.name == 'cec'
+                    ? 12
+                    : ctrl.demo
                     ? 7 + ctrl.volume * .29
                     : ctrl.readings.volume != null
                     ? 7 + ctrl.readings.volume! * .29

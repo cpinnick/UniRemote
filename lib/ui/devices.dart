@@ -55,15 +55,19 @@ extension _Devices on _Shell {
       children: [
         title(
           'SIGNAL RADAR',
-          'Find a television',
+          'Find devices',
           c.demo
-              ? 'Preview discovery and TV approval with two simulated televisions.'
+              ? 'Explore simulated televisions and a surround sound system.'
               : 'Turn the TV on and connect your iPhone to the same home network. Allow Local Network access when prompted.',
         ),
         Glass(
           child: Column(
             children: [
-              Radar(active: c.scanning || opening, contacts: c.found.length),
+              Radar(
+                active: c.scanning || opening,
+                contacts:
+                    c.found.length + c.nearbyBars.length + (c.demo ? 1 : 0),
+              ),
               caps(
                 opening
                     ? 'IDENTIFYING TELEVISION'
@@ -78,77 +82,123 @@ extension _Devices on _Shell {
           ),
         ),
         gap(12),
-        Row(
+        Wrap(
+          spacing: 5,
+          runSpacing: 5,
           children: [
-            for (final label in ['All Brands', 'Samsung', 'Vizio'])
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Press(
-                    label: 'Filter ' + label,
-                    onTap: () => updateView(() => brandFilter = label),
-                    child: AnimatedContainer(
-                      duration: s.time(170),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      decoration: BoxDecoration(
-                        color: brandFilter == label
-                            ? s.a.withValues(alpha: .13)
-                            : s.well,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: brandFilter == label ? s.a : s.line,
-                        ),
-                      ),
-                      child: Text(
-                        label,
-                        style: type(12, brandFilter == label ? s.a : s.sub),
-                      ),
-                    ),
-                  ),
-                ),
+            for (final label in [
+              'All Devices',
+              'Televisions',
+              'Soundbars',
+              'Samsung',
+              'Vizio',
+              'Wi-Fi',
+              'Bluetooth',
+            ])
+              KeyTile(
+                label == 'Bluetooth'
+                    ? G.link
+                    : label == 'Soundbars'
+                    ? G.wave
+                    : G.scan,
+                label,
+                () {
+                  updateView(() => brandFilter = label);
+                  if (label == 'Bluetooth') scanBle();
+                },
+                accessibilityLabel: "Filter " + label,
+                active: brandFilter == label,
+                compact: true,
               ),
           ],
         ),
-        SectionHead(
-          'Nearby televisions',
-          action: 'Scan again',
-          tap: c.scanning ? null : () => c.discover(),
-        ),
-        if (c.found.any(
-          (tv) => brandFilter == 'All Brands' || brandFilter == tv.brand,
-        ))
-          cluster([
-            for (final tv in c.found.where(
-              (v) => brandFilter == 'All Brands' || v.brand == brandFilter,
-            ))
-              TweenAnimationBuilder<double>(
-                key: ValueKey(tv.id),
-                tween: Tween(begin: 0, end: 1),
-                duration: s.time(340),
-                builder: (_, v, child) => Opacity(
-                  opacity: v,
-                  child: Transform.translate(
-                    offset: Offset(0, 9 * (1 - v)),
-                    child: child,
+        if (!['Televisions', 'Samsung'].contains(brandFilter)) ...[
+          SectionHead(
+            brandFilter == 'Bluetooth' ? 'Bluetooth LE' : 'Nearby soundbars',
+          ),
+          if (brandFilter != 'Bluetooth') ...[
+            if (c.demo)
+              LineItem(
+                G.wave,
+                'Cinema Array',
+                'Simulated Vizio 5.1.2 · Wi-Fi',
+                tap: () => go(View.audio),
+              ),
+            for (final p in c.nearbyBars.values)
+              LineItem(
+                G.wave,
+                p.tv.name,
+                p.tv.model + ' · ' + p.tv.host,
+                tap: () => addBar(p),
+              ),
+            if (!c.demo)
+              ActionBar(
+                'Enter soundbar address',
+                G.keyboard,
+                opening ? null : () => addBar(),
+              ),
+          ],
+          if (!['Wi-Fi'].contains(brandFilter)) ...[
+            ActionBar('Scan Bluetooth', G.scan, scanBle),
+            if (c.bleStatus.isNotEmpty) textLine(c.bleStatus),
+            for (final item in c.bluetoothBars.entries)
+              LineItem(
+                G.link,
+                item.value,
+                'BLE advertisement · Inspect services',
+                tap: () => inspectBle(item.key),
+              ),
+          ],
+        ],
+        if (!['Bluetooth', 'Soundbars'].contains(brandFilter)) ...[
+          SectionHead(
+            'Nearby televisions',
+            action: 'Scan again',
+            tap: c.scanning ? null : () => c.discover(),
+          ),
+          if (c.found.any(
+            (tv) =>
+                ['All Devices', 'Wi-Fi', 'Televisions'].contains(brandFilter) ||
+                brandFilter == tv.brand,
+          ))
+            cluster([
+              for (final tv in c.found.where(
+                (v) =>
+                    [
+                      'All Devices',
+                      'Wi-Fi',
+                      'Televisions',
+                    ].contains(brandFilter) ||
+                    v.brand == brandFilter,
+              ))
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(tv.id),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: s.time(340),
+                  builder: (_, v, child) => Opacity(
+                    opacity: v,
+                    child: Transform.translate(
+                      offset: Offset(0, 9 * (1 - v)),
+                      child: child,
+                    ),
+                  ),
+                  child: LineItem(
+                    G.tv,
+                    tv.name,
+                    c.demo ? 'Demo television' : '${tv.model}  ·  ${tv.host}',
+                    trailing: brandBadge(tv),
+                    tap: opening ? null : () => inspectTarget(tv),
                   ),
                 ),
-                child: LineItem(
-                  G.tv,
-                  tv.name,
-                  c.demo ? 'Demo television' : '${tv.model}  ·  ${tv.host}',
-                  trailing: brandBadge(tv),
-                  tap: opening ? null : () => inspectTarget(tv),
-                ),
+            ])
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: textLine(
+                c.scanning ? 'Looking for compatible televisions…' : 'No compatible advertisements found. A TV can still be paired by its IP address.',
               ),
-          ])
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: textLine(
-              c.scanning ? 'Looking for compatible televisions…' : 'No compatible advertisements found. A TV can still be paired by its IP address.',
             ),
-          ),
+        ],
         if (c.demo) ...[
           SectionHead('Manual connection'),
           cluster([
@@ -529,7 +579,7 @@ extension _Devices on _Shell {
       children: [
         title(
           'CONNECTIONS',
-          'Televisions',
+          'Devices',
           c.demo
               ? 'Manage the simulated televisions or switch to your home network.'
               : 'Select a saved television or pair a nearby Samsung or Vizio TV.',
@@ -540,6 +590,9 @@ extension _Devices on _Shell {
           () => go(View.discover),
           primary: true,
         ),
+        SectionHead('Soundbars'),
+        soundbarList(),
+        ActionBar('Home Theater', G.home, () => go(View.theater)),
         SectionHead('Saved televisions'),
         if (list.isEmpty) textLine('Paired televisions will appear here.'),
         for (final tv in list) ...[profile(tv), gap()],

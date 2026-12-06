@@ -1,3 +1,4 @@
+import CoreBluetooth
 import AVFoundation
 import Darwin
 import Flutter
@@ -23,6 +24,7 @@ private final class DeviceServices {
   private var localPath: Bool?
   private var waiting: [FlutterResult] = []
   private var search: TelevisionBrowser?
+  private let audioBluetooth = AudioBluetooth()
   private let speech = LocalSpeech()
 
   init(messenger: FlutterBinaryMessenger) {
@@ -65,6 +67,9 @@ private final class DeviceServices {
       let newSearch = TelevisionBrowser { [weak self] value in self?.search = nil; reply(value) }
       search = newSearch
       newSearch.start()
+    case "bleScan": audioBluetooth.scan(reply)
+    case "bleInspect": audioBluetooth.inspect(call.arguments as? String,reply)
+    case "bleStop": audioBluetooth.stop(); reply(nil)
     case "voice": speech.listen(reply)
     case "stopVoice": speech.cancel(); reply(nil)
     default: reply(FlutterMethodNotImplemented)
@@ -139,7 +144,7 @@ private final class TelevisionBrowser: NSObject, NetServiceBrowserDelegate, NetS
   private var errors = 0
   init(_ completion: @escaping FlutterResult) { self.completion = completion }
   func start() {
-    for type in ["_samsungmsf._tcp.", "_airplay._tcp.", "_viziocast._tcp."] {
+    for type in ["_samsungmsf._tcp.", "_airplay._tcp.", "_viziocast._tcp.", "_googlecast._tcp."] {
       let browser = NetServiceBrowser()
       browsers.append(browser)
       browser.delegate = self
@@ -171,7 +176,9 @@ private final class TelevisionBrowser: NSObject, NetServiceBrowserDelegate, NetS
           addresses[host] = "vizio:" + String(service.name.prefix(100))
         } else if service.type.lowercased().contains("_samsungmsf.") {
           addresses[host] = String(service.name.prefix(100))
-        } else if addresses[host] == nil {
+        } else if service.type.lowercased().contains("_googlecast."), addresses[host] == nil, let data = service.txtRecordData(), let model = NetService.dictionary(fromTXTRecord: data)["md"], let label = String(data: model, encoding: .utf8), label.range(of: "vizio|sound ?bar|^SB[0-9]|^P514", options: [.regularExpression, .caseInsensitive]) != nil {
+          addresses[host] = "cast:" + label
+        } else if addresses[host] == nil && !service.type.lowercased().contains("_googlecast.") {
           addresses[host] = ""
         }
       }
@@ -276,4 +283,110 @@ private final class LocalSpeech {
     engine = nil; task = nil; request = nil; recognizer = nil; partial = ""
     reply?(value)
   }
+}
+
+// Diagnostics are opt-in. A nearby name is a discovery hint, never a command profile.
+final class AudioBluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+  private var central: CBCentralManager?
+  private var scanResult: FlutterResult?
+  private var inspection: FlutterResult?
+  private var timeout: DispatchWorkItem?
+  private var nearby: [String: CBPeripheral] = [:]
+  private var target: CBPeripheral?
+  private var outstanding = 0
+  private var inventory: [String] = []
+
+  private func error(_ message: String) -> FlutterError {
+    FlutterError(code: "audioBluetooth", message: message, details: nil)
+  }
+  private func deadline(_ seconds: Double, _ work: @escaping () -> Void) {
+    timeout?.cancel()
+    let task = DispatchWorkItem(block: work)
+    timeout = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
+  }
+  func scan(_ reply: @escaping FlutterResult) {
+    stop()
+    scanResult = reply
+    nearby.removeAll()
+    deadline(25) { [weak self] in self?.finishScan("Bluetooth permission or radio timed out.") }
+    if central == nil {
+      central = CBCentralManager(delegate: self, queue: .main)
+    } else if let central = central { centralManagerDidUpdateState(central) }
+  }
+  static func unavailableReason(_ state: CBManagerState) -> String? {
+    switch state {
+    case .unauthorized: return "Allow Bluetooth access for KrisKontroller in Settings."
+    case .poweredOff: return "Turn Bluetooth on to find nearby soundbars."
+    case .unsupported: return "This device does not support Bluetooth LE discovery."
+    default: return nil
+    }
+  }
+  func centralManagerDidUpdateState(_ central: CBCentralManager) {
+    if central.state != .poweredOn, inspection != nil { finishInspection("Bluetooth connection interrupted.") }
+    guard scanResult != nil else { return }
+    if let reason = Self.unavailableReason(central.state) { finishScan(reason); return }
+    switch central.state {
+    case .poweredOn:
+      central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+      deadline(4) { [weak self] in self?.finishScan(nil) }
+    default: break
+    }
+  }
+  func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+    let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
+    guard scanResult != nil, name.localizedCaseInsensitiveContains("vizio") else { return }
+    nearby[peripheral.identifier.uuidString] = peripheral
+  }
+  private func finishScan(_ issue: String?) {
+    guard let reply = scanResult else { return }
+    scanResult = nil
+    timeout?.cancel()
+    central?.stopScan()
+    if let issue = issue { reply(error(issue)) }
+    else { reply(nearby.mapValues { $0.name ?? "Vizio advertisement" }) }
+  }
+  func inspect(_ id: String?, _ reply: @escaping FlutterResult) {
+    guard inspection == nil, scanResult == nil, central?.state == .poweredOn,
+      let id = id, let peer = nearby[id] else { reply(error("Scan again and select a nearby Vizio device.")); return }
+    inspection = reply
+    target = peer
+    peer.delegate = self
+    inventory = []
+    deadline(15) { [weak self] in self?.finishInspection("Service discovery timed out.") }
+    central?.connect(peer, options: nil)
+  }
+  func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+    guard peripheral === target else { return }
+    peripheral.discoverServices(nil)
+  }
+  func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+    if peripheral === target { finishInspection("Connection failed. Move closer and close other soundbar controllers.") }
+  }
+  func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+    if peripheral === target { finishInspection("Peripheral disconnected.") }
+  }
+  func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+    guard peripheral === target else { return }
+    guard error == nil, let services = peripheral.services, !services.isEmpty else {
+      finishInspection("No accessible GATT services."); return
+    }
+    outstanding = services.count
+    services.forEach { peripheral.discoverCharacteristics(nil, for: $0) }
+  }
+  func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+    guard peripheral === target else { return }
+    guard error == nil else { finishInspection("Could not read the service inventory."); return }
+    inventory.append(service.uuid.uuidString + " · " + (service.characteristics ?? []).map { $0.uuid.uuidString }.joined(separator: ", "))
+    outstanding -= 1
+    if outstanding == 0 { finishInspection(nil) }
+  }
+  private func finishInspection(_ issue: String?) {
+    guard let reply = inspection else { return }
+    inspection = nil
+    timeout?.cancel()
+    if let peer = target { target = nil; peer.delegate = nil; central?.cancelPeripheralConnection(peer) }
+    if let issue = issue { reply(error(issue)) } else { reply(inventory.sorted().joined(separator: "\n")) }
+  }
+  func stop() { finishScan("Scan stopped."); finishInspection("Inspection stopped.") }
 }

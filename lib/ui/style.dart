@@ -309,6 +309,7 @@ class KeyTile extends StatelessWidget {
     this.tap, {
     super.key,
     this.active = false,
+    this.accessibilityLabel,
     this.compact = false,
     this.color,
     this.hold,
@@ -317,6 +318,7 @@ class KeyTile extends StatelessWidget {
   });
   final G icon;
   final String label;
+  final String? accessibilityLabel;
   final VoidCallback? tap, hold, release;
   final bool active, compact, iconOnly;
   final Color? color;
@@ -324,7 +326,7 @@ class KeyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Skin.of(context), c = color ?? (active ? s.a : s.text);
     return Press(
-      label: label,
+      label: accessibilityLabel ?? label,
       onTap: tap,
       onHold: hold,
       onRelease: release,
