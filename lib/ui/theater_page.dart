@@ -144,6 +144,47 @@ extension _TheaterUI on _Shell {
                   room.name,
                   style: type(26, s.text, weight: FontWeight.w700),
                 ),
+                gap(9),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      Soundstage(
+                        layout: linked
+                            ? speakerLayout(c.bar?.model ?? '')
+                            : null,
+                        focus: c.audioHighlight,
+                        online: linked,
+                        revision: c.noticeId,
+                      ),
+                      Container(
+                        width: 110,
+                        height: 51,
+                        margin: const EdgeInsets.only(top: 7),
+                        padding: const EdgeInsets.all(2.2),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [s.sub, s.well, s.sub],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: c.active
+                              ? Image.asset(
+                                  'assets/signal.webp',
+                                  fit: BoxFit.cover,
+                                  excludeFromSemantics: true,
+                                )
+                              : ColoredBox(color: s.well),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 LineItem(
                   G.tv,
                   c.shown.name,

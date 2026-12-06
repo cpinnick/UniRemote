@@ -149,14 +149,19 @@ extension TheaterControls on RemoteController {
 
   Future<void> reconnectBar([String? host]) async {
     final address = host ?? library.preferred;
-    if (demo || address.isEmpty || _paused || !device.native || audioBusy)
+    if (demo ||
+        address.isEmpty ||
+        _paused ||
+        !device.native ||
+        (audioBusy && host == null))
       return;
     final epoch = ++_audioEpoch;
+    if (library.bars.containsKey(address)) library.preferred = address;
     _audioDevice = null;
     audioValues = {};
     audioBusy = true;
     audioStatus = 'Connecting';
-    _audioChanged();
+    persist();
     try {
       final secret = await device.readSecret('audio@' + address);
       if (secret.pin == null)
@@ -244,7 +249,19 @@ extension TheaterControls on RemoteController {
         (ok ? (demo ? 'Simulated' : 'Confirmed') : 'Failed') + ' · ' + row.key,
       );
     }
-    audioLog = log;
+    if (epoch != _audioEpoch) return log;
+    final completed = log
+        .where(
+          (line) =>
+              line.startsWith('Confirmed') || line.startsWith('Simulated'),
+        )
+        .length;
+    final outcome = completed == log.length
+        ? 'Applied'
+        : completed == 0
+        ? 'Failed'
+        : 'Partially applied';
+    audioLog = [(demo ? 'Simulated · ' : '') + outcome + ' · ' + name, ...log];
     if (!_closed) _audioChanged();
     return log;
   }
@@ -257,18 +274,46 @@ extension TheaterControls on RemoteController {
       signal('Room television is unavailable.', error: true);
       return false;
     }
-    if (shown.id != tv.id || (!demo && !active)) {
-      try {
-        if (!await pair(await prepare(tv), remembered: !demo)) return false;
-      } catch (e) {
-        signal(e.toString(), error: true);
+    if (demo) {
+      if (shown.id != tv.id && !await pair(await prepare(tv))) return false;
+      library.roomName = room.name;
+      persist();
+      return true;
+    }
+    // Select the saved endpoints independently. An offline TV must not prevent a music scene.
+    final generation = ++_roomSelection;
+    if (current?.id != tv.id) {
+      await disconnect();
+      if (_closed || _paused || demo || generation != _roomSelection)
         return false;
-      }
+      current = tv;
+      lastProfile = tv.id;
     }
     library.roomName = room.name;
     persist();
-    if (!demo && room.bar.isNotEmpty && (bar?.host != room.bar || !barReady))
-      await reconnectBar(room.bar);
+    final selectedSession = _session;
+    Future<void> openTelevision() async {
+      if (active) return;
+      try {
+        final target = await prepare(tv);
+        if (_closed ||
+            _paused ||
+            demo ||
+            generation != _roomSelection ||
+            selectedSession != _session)
+          return;
+        await pair(target, remembered: true);
+      } catch (e) {
+        if (generation == _roomSelection && !_closed)
+          signal(e.toString(), error: true);
+      }
+    }
+
+    await Future.wait([
+      openTelevision(),
+      if (room.bar.isNotEmpty && (bar?.host != room.bar || !barReady))
+        reconnectBar(room.bar),
+    ]);
     return true;
   }
 

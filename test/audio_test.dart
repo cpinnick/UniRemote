@@ -100,8 +100,8 @@ void main() {
       }
       req.response.write(
         jsonEncode({
-          'STATUS': {'RESULT': result},
-          'ITEMS': rows,
+          'Status': {'Result': result},
+          'Items': rows,
         }),
       );
       await req.response.close();
@@ -177,4 +177,29 @@ void main() {
     expect(next.activeRoom, isNull);
     expect(next.liveAudioLibrary.rooms, isEmpty);
   });
+
+  test(
+    'a room can select its saved endpoints with the television offline',
+    () async {
+      final tv = Television(host: fixtureHost(42), name: 'Media room');
+      final provider = VirtualProvider()
+        ..nextFailure = const TvFailure('TV is offline.');
+      final c = RemoteController(
+        provider,
+        LocalMemory({
+          'profiles': [tv.toJson()],
+          'auto': false,
+        }),
+      );
+      addTearDown(c.dispose);
+      await c.init();
+      final room = TheaterRoom('Music room', tv.id, '', VolumeRoute.cec);
+      c.library.rooms[room.name] = room;
+      expect(await c.selectRoom(room), true);
+      expect(c.activeRoom, room);
+      expect(c.current?.id, tv.id);
+      expect(c.active, false);
+      expect(provider.commands, isEmpty);
+    },
+  );
 }

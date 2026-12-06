@@ -527,19 +527,59 @@ class _FaderState extends State<AudioFader> {
         s = Skin.of(context),
         lo = r.min!.toDouble(),
         hi = r.max!.toDouble();
+    final value = (dragging ?? (r.value as int).toDouble()).clamp(lo, hi);
+    final fraction = (value - lo) / (hi - lo);
     return Semantics(
       label: r.label,
-      child: CupertinoSlider(
-        value: (dragging ?? (r.value as int).toDouble()).clamp(lo, hi),
-        min: lo,
-        max: hi,
-        divisions: ((hi - lo) / r.step).floor().clamp(1, 1000),
-        activeColor: s.a,
-        onChanged: widget.enabled ? (v) => setState(() => dragging = v) : null,
-        onChangeEnd: (v) {
-          setState(() => dragging = null);
-          widget.commit((lo + ((v - lo) / r.step).round() * r.step).round());
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 9, 8, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < 29; i++)
+                  Expanded(
+                    child: AnimatedContainer(
+                      duration: s.time(120),
+                      height: i % 7 == 0 ? 7 : 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(1),
+                        color: i / 28 < fraction ? s.a : s.line,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          CupertinoSlider(
+            value: value,
+            min: lo,
+            max: hi,
+            divisions: ((hi - lo) / r.step).floor().clamp(1, 1000),
+            activeColor: s.a,
+            onChanged: widget.enabled
+                ? (v) => setState(() => dragging = v)
+                : null,
+            onChangeEnd: (v) {
+              setState(() => dragging = null);
+              widget.commit(
+                (lo + ((v - lo) / r.step).round() * r.step).round(),
+              );
+            },
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(lo.round().toString(), style: type(10, s.sub)),
+              if (dragging != null)
+                Text(value.round().toString(), style: type(10, s.a)),
+              Text(hi.round().toString(), style: type(10, s.sub)),
+            ],
+          ),
+        ],
       ),
     );
   }

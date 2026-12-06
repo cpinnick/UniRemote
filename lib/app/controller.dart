@@ -48,7 +48,7 @@ class RemoteController extends ChangeNotifier {
   final liveAudioLibrary = AudioLibrary(), demoAudioLibrary = AudioLibrary();
   final simulation = DemoAudio();
   AudioDevice? _audioDevice;
-  int _audioEpoch = 0, _audioRevision = 0;
+  int _audioEpoch = 0, _audioRevision = 0, _roomSelection = 0;
   Timer? _audioTimer;
   void _audioChanged() {
     if (!_closed) notifyListeners();

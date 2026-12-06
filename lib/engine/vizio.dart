@@ -113,6 +113,7 @@ class VizioProvider implements TvProvider, SmartCastControl {
     Map? body,
     String? auth,
     bool raw = false,
+    bool audio = false,
   }) async {
     final tv = peer.tv;
     _validate(tv.host);
@@ -160,7 +161,17 @@ class VizioProvider implements TvProvider, SmartCastControl {
             throw const TvFailure('Oversized SmartCast reply.');
           bytes.addAll(part);
         }
-        final data = jsonDecode(utf8.decode(bytes));
+        final data = jsonDecode(
+          utf8.decode(bytes),
+          reviver: audio
+              ? (_, value) => value is Map
+                    ? {
+                        for (final e in value.entries)
+                          (e.key as String).toUpperCase(): e.value,
+                      }
+                    : value
+              : null,
+        );
         if (data is! Map || _result(data).isEmpty)
           throw const TvFailure(
             'The device did not return a SmartCast response.',
@@ -719,7 +730,7 @@ class VizioAudioNetwork implements AudioNetwork {
           pin: leaf,
         );
         final info = VizioProvider._first(
-          await transport._request(peer, VizioProvider.infoPath),
+          await transport._request(peer, VizioProvider.infoPath, audio: true),
         )['VALUE'];
         if (info is! Map) continue;
         final sys = info['SYSTEM_INFO'];
@@ -730,7 +741,11 @@ class VizioAudioNetwork implements AudioNetwork {
         if (model.toUpperCase().startsWith('SP') ||
             name.toLowerCase().contains('crave'))
           continue;
-        final settings = await transport._request(peer, '$audioRoot/audio');
+        final settings = await transport._request(
+          peer,
+          '$audioRoot/audio',
+          audio: true,
+        );
         if (!audioItems(settings)
             .any((m) => m['CNAME'] is String && m['VALUE'] != null))
           continue;
@@ -766,12 +781,18 @@ class VizioAudioNetwork implements AudioNetwork {
         try {
           if (current?.call() == false)
             throw const TvFailure('Audio device selection changed.');
-          return await transport._request(target, path, body: body);
+          return await transport._request(
+            target,
+            path,
+            body: body,
+            audio: true,
+          );
         } on _ApiFailure catch (e) {
           if (body == null &&
               [
                 'URI_NOT_FOUND',
                 '404',
+                'FAILURE',
                 'ITEM_NOT_FOUND',
                 'NOT_FOUND',
                 'INVALID_PARAMETER',

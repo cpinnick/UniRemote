@@ -106,7 +106,7 @@ assert len(images)>=8 and len({hashlib.sha256(p.read_bytes()).digest() for p in 
 for p in images:
     w,h=struct.unpack('>II',p.read_bytes()[16:24])
     assert w>=640 and h>w and p.stat().st_size>30000, p.name
-print('Verified six unique portrait simulator captures and a retained 1.0.1 preferences and Keychain installation.')
+print('Verified eight unique portrait simulator captures and a retained 1.0.1 preferences and Keychain installation.')
 PY
 xcrun simctl terminate "$device" "$bundle"
 flutter build ios --simulator --debug --config-only --no-pub --target lib/main.dart
